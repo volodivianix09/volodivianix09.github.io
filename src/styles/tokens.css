@@ -1,0 +1,107 @@
+/* ============================================================
+   Lexi · дизайн-токены
+   ============================================================ */
+:root {
+  --font-ui: 'Onest Variable', 'Onest', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, 'Times New Roman', serif;
+
+  /* Светлая тема: прохладный фарфор */
+  --bg: #edeff5;
+  --bg-glow-1: oklch(0.8 0.1 265 / 0.55);
+  --bg-glow-2: oklch(0.86 0.09 55 / 0.5);
+  --bg-glow-3: oklch(0.84 0.09 175 / 0.35);
+  --dots: rgb(20 23 42 / 0.09);
+
+  --surface: #ffffff;
+  --surface-2: #f6f7fb;
+  --surface-3: #eceef6;
+  --surface-glass: rgb(255 255 255 / 0.78);
+  --border: #e0e3ee;
+  --border-strong: #cdd2e3;
+
+  --text: #131629;
+  --text-2: #4c5270;
+  --text-3: #666c85;
+
+  --accent: #5146e5;
+  --accent-2: #7c4dff;
+  --accent-strong: #4036c9;
+  --accent-soft: #e8e6ff;
+  --accent-ink: #ffffff;
+
+  --know: #07795a;
+  --know-soft: #d9f5ea;
+  --learn: #b8342a;
+  --learn-soft: #ffe3e0;
+  --sun: #96570a;
+  --sun-soft: #fff0d4;
+
+  --shadow-sm: 0 1px 2px rgb(19 22 41 / 0.06), 0 2px 8px rgb(19 22 41 / 0.05);
+  --shadow-md: 0 12px 32px -14px rgb(19 22 41 / 0.25), 0 2px 6px rgb(19 22 41 / 0.05);
+  --shadow-lg: 0 30px 64px -26px rgb(19 22 41 / 0.38), 0 10px 24px -14px rgb(19 22 41 / 0.18);
+
+  /* «Бумага» карточки — одинаковая в обеих темах */
+  --paper: #fcfaf5;
+  --paper-2: #f4f1ea;
+  --paper-ink: #17182b;
+  --paper-ink-2: #53566f;
+  --paper-ink-3: #6a6d83;
+  --paper-line: rgb(23 24 43 / 0.09);
+  --paper-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 0 0 1px rgb(23 24 43 / 0.07),
+    0 28px 52px -22px rgb(8 10 28 / 0.5),
+    0 8px 18px -10px rgb(8 10 28 / 0.3);
+
+  --radius-card: 30px;
+  --radius-xl: 26px;
+  --radius-lg: 22px;
+  --radius-md: 16px;
+  --radius-sm: 12px;
+  --radius-pill: 999px;
+
+  --ease-out: cubic-bezier(0.22, 0.8, 0.26, 1);
+  --ease-spring: cubic-bezier(0.2, 1.35, 0.4, 1);
+  --ease-snap: cubic-bezier(0.3, 0.7, 0.2, 1);
+
+  --sidebar-w: 264px;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0d1020;
+  --bg-glow-1: oklch(0.48 0.22 280 / 0.42);
+  --bg-glow-2: oklch(0.5 0.16 200 / 0.26);
+  --bg-glow-3: oklch(0.5 0.18 25 / 0.18);
+  --dots: rgb(255 255 255 / 0.055);
+
+  --surface: #171b2f;
+  --surface-2: #1d2239;
+  --surface-3: #262c48;
+  --surface-glass: rgb(23 27 47 / 0.78);
+  --border: #272d49;
+  --border-strong: #394064;
+
+  --text: #f2f3fa;
+  --text-2: #a9aecb;
+  --text-3: #949ab8;
+
+  --accent: #8f88ff;
+  --accent-2: #b18cff;
+  --accent-strong: #a8a2ff;
+  --accent-soft: rgb(143 136 255 / 0.16);
+  --accent-ink: #10122a;
+
+  --know: #3bd6a6;
+  --know-soft: rgb(59 214 166 / 0.15);
+  --learn: #ff8178;
+  --learn-soft: rgb(255 129 120 / 0.15);
+  --sun: #ffc15e;
+  --sun-soft: rgb(255 193 94 / 0.15);
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 14px 34px -16px rgb(0 0 0 / 0.6);
+  --shadow-lg: 0 36px 72px -28px rgb(0 0 0 / 0.75);
+
+  color-scheme: dark;
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.shots/
+*.tsbuildinfo
+.tmp-data/
+.tmp-*
+*.log
+.DS_Store
