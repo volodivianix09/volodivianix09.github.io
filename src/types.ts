@@ -42,10 +42,10 @@ export interface Word {
   topic: TopicId;
   /** Транскрипция IPA без косых черт, например "ɪˈpɪfəni". */
   ipa: string;
-  /** Короткий естественный пример на английском (4–10 слов). */
-  exampleEn: string;
-  /** Перевод примера на русский. */
-  exampleRu: string;
+  /** Короткий естественный пример на английском (есть не у всех слов). */
+  exampleEn?: string;
+  /** Перевод примера на русский (вместе с exampleEn). */
+  exampleRu?: string;
   /** Подсказка-ассоциация или заметка об употреблении (необязательно). */
   hint?: string;
 }
@@ -103,6 +103,8 @@ export interface Settings {
   haptics: boolean;
   theme: ThemeMode;
   onboardingDone: boolean;
+  /** Выбранные темы; пустой массив — «все темы». */
+  topics: TopicId[];
 }
 
 export interface ProgressData {

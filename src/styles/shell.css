@@ -405,6 +405,26 @@
   color: var(--text-2);
 }
 
+.onboarding-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.onboarding-label-hint {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--accent);
+}
+
+.onboarding-tip {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
 .onboarding-field .seg--wide .seg-btn {
   padding: 0 8px;
   font-size: 13px;

@@ -165,55 +165,109 @@ async function run() {
   browser = await chromium.launch({ executablePath: findChromium(), args: ['--no-sandbox'] });
 
   // ------------------------------------------------------------------
-  await test('1. Онбординг: выбор направления и цели, сохранение после перезагрузки', async () => {
+  await test('1. Онбординг: выбор тем галочками, направления и цели; сохранение после перезагрузки', async () => {
     const { context, page, errors } = await openPage({ mobile: true, viewport: { width: 390, height: 844 }, seed: false });
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
     const dialog = page.locator('.onboarding');
     await dialog.waitFor({ state: 'visible' });
     assert.match(await dialog.locator('h1').innerText(), /Учи слова свайпами/);
+
+    // По умолчанию отмечены все 12 тем
+    const allChip = dialog.getByTestId('topic-all');
+    assert.equal(await allChip.getAttribute('aria-pressed'), 'true');
+    for (const id of ['basics', 'people', 'emotions', 'food', 'travel', 'city', 'home', 'work', 'nature', 'body', 'time', 'tech']) {
+      assert.equal(await dialog.getByTestId(`topic-${id}`).getAttribute('aria-pressed'), 'true', `тема ${id} должна быть отмечена`);
+    }
+    assert.match(await dialog.locator('.onboarding-label-hint').innerText(), /все 12 тем/);
+
+    // Клик по теме сужает выбор до неё, затем добавляем вторую
+    await dialog.getByTestId('topic-food').click();
+    assert.equal(await dialog.getByTestId('topic-food').getAttribute('aria-pressed'), 'true');
+    assert.equal(await dialog.getByTestId('topic-travel').getAttribute('aria-pressed'), 'false');
+    assert.equal(await allChip.getAttribute('aria-pressed'), 'false');
+    await dialog.getByTestId('topic-travel').click();
+    assert.equal(await dialog.getByTestId('topic-travel').getAttribute('aria-pressed'), 'true');
+    assert.match(await dialog.locator('.onboarding-label-hint').innerText(), /2 темы\s*·\s*840\s*слов/);
+    // Снятие темы убирает её из выбора
+    await dialog.getByTestId('topic-food').click();
+    assert.equal(await dialog.getByTestId('topic-food').getAttribute('aria-pressed'), 'false');
+    assert.match(await dialog.locator('.onboarding-label-hint').innerText(), /1 тема\s*·\s*420\s*слов/);
+    await dialog.getByTestId('topic-food').click();
+
     await dialog.locator('.seg-btn', { hasText: 'RU → EN' }).click();
     await dialog.locator('.seg-btn', { hasText: '30 слов' }).click();
     await page.getByTestId('onboarding-start').click();
     await page.locator('.onboarding').waitFor({ state: 'detached' });
     assert.equal(await page.getByTestId('dir-ru-en').getAttribute('aria-pressed'), 'true');
     assert.match(await page.locator('.hub-goal .ring').getAttribute('aria-label'), /0 из 30/);
+    assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /2 темы\s*·\s*840\s*слов/);
+    assert.equal(await page.getByTestId('topic-food').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByTestId('topic-basics').getAttribute('aria-pressed'), 'false');
+
+    // Подход собирается только из выбранных тем
+    await page.getByTestId('start-session').scrollIntoViewIfNeeded();
+    await page.getByTestId('start-session').click();
+    await page.locator('[data-testid="swipe-card"]').waitFor({ state: 'visible' });
+    const tag = (await page.locator('.card-slot .card-front .card-tag').innerText()).trim();
+    assert.ok(['Еда', 'Путешествия'].includes(tag), 'карточка должна быть из выбранных тем, получено: ' + tag);
+    await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await page.locator('.onboarding').count(), 0);
     assert.equal(await page.getByTestId('dir-ru-en').getAttribute('aria-pressed'), 'true');
     assert.match(await page.locator('.hub-goal .ring').getAttribute('aria-label'), /0 из 30/);
+    assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /2 темы\s*·\s*840\s*слов/);
     assert.deepEqual(errors, []);
     await context.close();
   });
 
   // ------------------------------------------------------------------
-  await test('2. Хаб: фильтры темы/уровня/размера меняют подборку, направление сохраняется', async () => {
+  await test('2. Хаб: темы-галочки, уровень, размер и режим; выбор сохраняется', async () => {
     const { context, page, errors } = await openPage();
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    await page.getByTestId('start-session').waitFor({ state: 'visible' });
     assert.match(await page.getByTestId('start-session').innerText(), /20 слов/);
-    // «Еда» + B2 — в базе 5 таких слов, значит подборка ужмётся до 5
-    await page.getByRole('button', { name: 'B2', exact: true }).click();
-    await page.locator('.hub-setup .topic-chip', { hasText: 'Еда' }).click();
-    const txt = await page.getByTestId('start-session').innerText();
-    const m = txt.match(/(\d+)\s+слов/);
-    assert.ok(m, 'в кнопке нет количества слов: ' + txt);
-    const n = Number(m[1]);
-    assert.equal(n, 5, 'в теме «Еда» уровня B2 должно быть 5 слов, получено ' + n + ' (' + txt + ')');
+    assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /все 12 тем/);
+    assert.equal(await page.getByTestId('topic-all').getAttribute('aria-pressed'), 'true');
 
-    // В «Базовом» нет слов уровня B2 — старт блокируется с пояснением
-    await page.locator('.hub-setup .topic-chip', { hasText: 'Базовое' }).click();
-    assert.equal(await page.getByTestId('start-session').isDisabled(), true);
-    assert.match(await page.getByTestId('start-session').innerText(), /Нет слов для подхода/);
-    await page.locator('.setup-empty').waitFor({ state: 'visible' });
+    // Из «Все темы» клик по теме сужает выбор до неё
+    await page.getByTestId('topic-food').click();
+    assert.equal(await page.getByTestId('topic-food').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByTestId('topic-travel').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.getByTestId('topic-all').getAttribute('aria-pressed'), 'false');
+    assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /1 тема\s*·\s*420\s*слов/);
 
-    // Возвращаем «Все темы» и ставим 10 слов
-    await page.locator('.hub-setup .topic-chip', { hasText: 'Все темы' }).click();
-    await chooseSize(page, 10);
-    assert.match(await page.getByTestId('start-session').innerText(), /10 слов/);
+    // Добавляем вторую тему
+    await page.getByTestId('topic-travel').click();
+    assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /2 темы\s*·\s*840\s*слов/);
+    // Снимаем первую — остаётся только «Путешествия»
+    await page.getByTestId('topic-food').click();
+    assert.equal(await page.getByTestId('topic-food').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.getByTestId('topic-travel').getAttribute('aria-pressed'), 'true');
+    assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /1 тема\s*·\s*420\s*слов/);
 
+    // Направление и выбранные темы переживают перезагрузку
     await page.getByTestId('dir-ru-en').click();
-    assert.equal(await page.getByTestId('dir-ru-en').getAttribute('aria-pressed'), 'true');
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await page.getByTestId('dir-ru-en').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByTestId('topic-travel').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByTestId('topic-food').getAttribute('aria-pressed'), 'false');
+
+    // Уровень C1 + «Путешествия» + 10 слов: карточка именно из этой подборки
+    await page.getByRole('button', { name: 'C1', exact: true }).click();
+    await chooseSize(page, 10);
+    assert.match(await page.getByTestId('start-session').innerText(), /10 слов/);
+    await page.getByTestId('start-session').scrollIntoViewIfNeeded();
+    await page.getByTestId('start-session').click();
+    await page.locator('[data-testid="swipe-card"]').waitFor({ state: 'visible' });
+    assert.equal((await page.locator('.card-slot .card-front .card-tag').innerText()).trim(), 'Путешествия');
+    assert.equal((await page.locator('.card-slot .card-front .card-level').innerText()).trim(), 'C1');
+    await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+
+    // «Все темы» возвращают полный набор
+    await page.getByTestId('topic-all').click();
+    assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /все 12 тем/);
+    assert.equal(await page.getByTestId('topic-food').getAttribute('aria-pressed'), 'true');
 
     // Режим «Повторение» без изученных слов недоступен, «Умный» — доступен
     await page.locator('.seg[aria-label="Режим подхода"] .seg-btn', { hasText: 'Повторение' }).click();
@@ -448,7 +502,11 @@ async function run() {
     const answer = (await page.locator('.card-back .card-word').innerText()).trim();
     assert.match(answer, /[A-Za-z]/, 'на обороте должен быть английский ответ: ' + answer);
     assert.ok((await page.locator('.card-back .card-ipa').innerText()).includes('/'));
-    assert.ok((await page.locator('.card-back .card-example-en').innerText()).length > 5);
+    // Пример есть у ~80% слов; если он есть — проверяем, что непустой
+    if ((await page.locator('.card-back .card-example-en').count()) > 0) {
+      assert.ok((await page.locator('.card-back .card-example-en').innerText()).length > 5);
+      assert.ok((await page.locator('.card-back .card-example-ru').innerText()).length > 5);
+    }
     await page.getByTestId('btn-know').click();
     await waitCount(page, '2 / 10');
     assert.deepEqual(errors, []);
@@ -462,16 +520,18 @@ async function run() {
     await page.getByTestId('nav-dictionary').click();
     await page.getByTestId('dict-list').waitFor({ state: 'visible' });
     assert.equal(await page.locator('.dict-item').count(), 60, 'первая страница словаря — 60 слов');
-    assert.match(await page.locator('.dict-meta').innerText(), /480/);
-    assert.match(await page.getByRole('button', { name: /Показать ещё/ }).innerText(), /420/);
+    assert.match(await page.locator('.dict-meta').innerText(), /Все слова:\s*5\s*040/);
+    assert.match(await page.getByRole('button', { name: /Показать ещё/ }).innerText(), /4980/);
 
     await page.getByTestId('dict-search').fill('advice');
     await page.waitForTimeout(250);
-    assert.match(await page.locator('.dict-meta').innerText(), /Найдено: 1 слово/);
-    assert.equal(await page.locator('.dict-en').first().innerText(), 'advice');
-    await page.locator('.dict-row').first().click();
-    await page.locator('.dict-body').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('.dict-row').first().getAttribute('aria-expanded'), 'true');
+    assert.match(await page.locator('.dict-meta').innerText(), /Найдено: \d+ слов/);
+    assert.ok((await page.locator('.dict-en').allInnerTexts()).includes('advice'));
+    const adviceItem = page.locator('.dict-item').filter({ has: page.locator('.dict-en', { hasText: /^advice$/ }) }).first();
+    await adviceItem.locator('.dict-row').click();
+    await adviceItem.locator('.dict-body').waitFor({ state: 'visible' });
+    assert.equal(await adviceItem.locator('.dict-row').getAttribute('aria-expanded'), 'true');
+    assert.equal((await page.locator('.dict-item.is-open .dict-en').innerText()).trim(), 'advice');
     assert.match(await page.locator('.dict-example-en').innerText(), /advice/i);
     assert.equal(await page.locator('.dict-pos').innerText(), 'существительное');
     assert.ok((await page.locator('.dict-ipa').innerText()).includes('/'));
@@ -497,8 +557,8 @@ async function run() {
     // Фильтр по теме
     await page.locator('.dict-controls .topic-chip', { hasText: 'Еда' }).click();
     await page.waitForTimeout(250);
-    assert.match(await page.locator('.dict-meta').innerText(), /Найдено: 40 слов/);
-    assert.equal(await page.locator('.dict-item').count(), 40);
+    assert.match(await page.locator('.dict-meta').innerText(), /Найдено: 420 слов/);
+    assert.equal(await page.locator('.dict-item').count(), 60, 'в теме 420 слов, на странице — первые 60');
     assert.deepEqual(errors, []);
     await context.close();
   });
@@ -601,7 +661,7 @@ async function run() {
     await page.getByTestId('nav-progress').click();
     await page.locator('.progress-screen').waitFor({ state: 'visible' });
     const cards = await page.locator('.stat-card').allInnerTexts();
-    assert.match(cards[0], /0\s*\/\s*480/);
+    assert.match(cards[0], /0\s*\/\s*5040/);
     assert.match(cards[1], /100%/);
     assert.match(cards[2], /1\s+день/);
     assert.match(cards[3], /100\s*XP/);
@@ -610,8 +670,8 @@ async function run() {
     assert.ok(await page.locator('.chart-col.is-today').evaluate((el) => el.classList.contains('has-data')));
     assert.equal(await page.locator('.topic-progress-row').count(), 12);
     const counts = await page.locator('.topic-progress-count').allInnerTexts();
-    assert.ok(counts.some((t) => /\/40/.test(t)));
-    assert.match(await page.locator('.topic-progress-count').first().innerText(), /0\s*\/\s*40/);
+    assert.ok(counts.some((t) => /\/420/.test(t)));
+    assert.match(await page.locator('.topic-progress-count').first().innerText(), /0\s*\/\s*420/);
     assert.deepEqual(errors, []);
     await context.close();
   });

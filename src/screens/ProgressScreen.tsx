@@ -1,8 +1,8 @@
 import { useMemo, type CSSProperties } from 'react';
-import type { ProgressData } from '../types';
+import type { ProgressData, TopicId, TopicProgress } from '../types';
 import { TOPICS } from '../data/topics';
-import { WORDS } from '../data';
-import { activity, overallStats, topicBreakdown } from '../lib/stats';
+import { ALL_TOPIC_IDS, TOPIC_STATS, WORDS_TOTAL, topicOfWordId } from '../data';
+import { activity, overallStats } from '../lib/stats';
 import { pluralDays } from '../lib/text';
 import {
   IconBolt,
@@ -18,9 +18,25 @@ interface ProgressScreenProps {
 
 export function ProgressScreen({ progress }: ProgressScreenProps) {
   const now = Date.now();
-  const overall = useMemo(() => overallStats(progress, now, WORDS.length), [progress, now]);
+  const overall = useMemo(() => overallStats(progress, now, WORDS_TOTAL), [progress, now]);
   const days = useMemo(() => activity(progress.days, now, 14), [progress.days, now]);
-  const topics = useMemo(() => topicBreakdown(WORDS, progress.cards), [progress.cards]);
+  // Прогресс по темам считается по префиксу id слова (`<topic>-NNN`), без загрузки всей базы.
+  const topics = useMemo(() => {
+    const acc = {} as Record<TopicId, TopicProgress>;
+    for (const id of ALL_TOPIC_IDS) {
+      const total = TOPIC_STATS[id]?.total ?? 0;
+      acc[id] = { total, mastered: 0, learning: 0, fresh: total };
+    }
+    for (const [wordId, card] of Object.entries(progress.cards)) {
+      const topic = topicOfWordId(wordId);
+      if (!topic || card.lastReviewedAt === null) continue;
+      const p = acc[topic];
+      p.fresh = Math.max(0, p.fresh - 1);
+      if (card.phase === 'mastered') p.mastered += 1;
+      else p.learning += 1;
+    }
+    return acc;
+  }, [progress.cards]);
 
   const maxReviews = Math.max(1, ...days.map((d) => d.reviewed));
   const accuracyPct = Math.round(overall.accuracy * 100);

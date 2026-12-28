@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ProgressData, Settings, ThemeMode } from '../types';
+import { TopicPicker, selectedTopicsLabel } from '../components/TopicPicker';
 import {
   IconDownload,
   IconInstall,
@@ -105,6 +106,21 @@ export function SettingsScreen({
               RU → EN
             </button>
           </div>
+        </div>
+
+        <div className="set-row set-row--column">
+          <div className="set-row-text">
+            <span className="set-name">Мои темы</span>
+            <span className="set-desc">
+              Отметь галочками темы, слова из которых попадают в подборки. Сейчас: {selectedTopicsLabel(settings.topics)}.
+            </span>
+          </div>
+          <TopicPicker
+            selected={settings.topics}
+            onChange={(topics) => onUpdateSettings({ topics })}
+            wrap
+            ariaLabel="Мои темы"
+          />
         </div>
 
         <div className="set-row">
@@ -285,7 +301,10 @@ export function SettingsScreen({
         </div>
       </article>
 
-      <p className="settings-foot">Lexi 1.0 · Слова, которые остаются. Прогресс хранится только в этом браузере.</p>
+      <p className="settings-foot">
+        Lexi 1.0 · Слова, которые остаются. Прогресс хранится только в этом браузере. Примеры предложений: Tatoeba
+        (CC BY 2.0 FR).
+      </p>
     </section>
   );
 }

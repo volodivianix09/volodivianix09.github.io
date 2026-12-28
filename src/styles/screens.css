@@ -214,6 +214,20 @@
   color: var(--text-2);
 }
 
+.setup-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.setup-selected {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--text-3);
+}
+
 .setup-grid {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1048,6 +1062,31 @@
   margin-top: 16px;
 }
 
+.dict-skeleton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2.5px solid var(--surface-3);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .empty {
   display: flex;
   flex-direction: column;
@@ -1398,6 +1437,15 @@
 
 .set-row--column .set-row-text {
   flex: 0 0 auto;
+}
+
+.set-row {
+  min-width: 0;
+}
+
+.set-row--column .topic-picker {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .set-row--danger {

@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Direction } from '../types';
+import type { Direction, TopicId } from '../types';
 import { Brand } from '../components/Brand';
+import { TopicPicker, selectedTopicsLabel } from '../components/TopicPicker';
 import { IconArrowLeft, IconArrowRight, IconFlip, IconSparkle } from '../components/Icons';
 
 interface OnboardingProps {
   initialDirection: Direction;
   initialGoal: number;
-  onComplete: (direction: Direction, dailyGoal: number) => void;
+  initialTopics: TopicId[];
+  onComplete: (direction: Direction, dailyGoal: number, topics: TopicId[]) => void;
 }
 
 const GOALS = [10, 20, 30, 50] as const;
 
-export function Onboarding({ initialDirection, initialGoal, onComplete }: OnboardingProps) {
+export function Onboarding({ initialDirection, initialGoal, initialTopics, onComplete }: OnboardingProps) {
   const [direction, setDirection] = useState<Direction>(initialDirection);
   const [goal, setGoal] = useState<number>(GOALS.includes(initialGoal as (typeof GOALS)[number]) ? initialGoal : 20);
+  const [topics, setTopics] = useState<TopicId[]>(initialTopics);
   const cardRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -87,10 +90,24 @@ export function Onboarding({ initialDirection, initialGoal, onComplete }: Onboar
               <IconSparkle size={19} />
             </span>
             <span>
-              <b>12 тем, 480 слов</b> — от базовых до C1. Прогресс хранится на устройстве.
+              <b>12 тем, больше 5000 слов</b> — от A1 до C1. Учи только то, что нужно тебе.
             </span>
           </li>
         </ul>
+
+        <div className="onboarding-field">
+          <div className="onboarding-label-row">
+            <span className="onboarding-label" id="ob-topics">
+              Какие темы учить?
+            </span>
+            <span className="onboarding-label-hint">{selectedTopicsLabel(topics)}</span>
+          </div>
+          <TopicPicker selected={topics} onChange={setTopics} wrap ariaLabel="Темы для изучения" />
+          <p className="onboarding-tip">
+            Отметь нужные темы галочками. Нажми на одну тему, чтобы учить только её, или добавляй несколько. Потом
+            можно изменить в настройках.
+          </p>
+        </div>
 
         <div className="onboarding-field">
           <span className="onboarding-label" id="ob-dir">
@@ -140,7 +157,7 @@ export function Onboarding({ initialDirection, initialGoal, onComplete }: Onboar
         <button
           type="button"
           className="btn btn-primary onboarding-start"
-          onClick={() => onComplete(direction, goal)}
+          onClick={() => onComplete(direction, goal, topics)}
           data-testid="onboarding-start"
         >
           Начать учить

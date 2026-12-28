@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import type { SwipeDir, Word } from '../types';
-import { WORDS_BY_ID } from '../data';
+import { getWord } from '../data';
 import type { SummaryState } from '../hooks/useStudySession';
 import { pluralDays, pluralWords } from '../lib/text';
 import { ProgressRing } from '../components/ProgressRing';
@@ -45,7 +45,7 @@ export function SummaryView({ summary, streak, onAgain, onRetryHard, onHome }: S
     let totalXp = 0;
     let newMastered = 0;
     for (const item of result.items) {
-      const word = WORDS_BY_ID[item.wordId];
+      const word = getWord(item.wordId);
       if (!word) continue;
       totalXp += item.xp;
       if (item.becameMastered) newMastered += 1;

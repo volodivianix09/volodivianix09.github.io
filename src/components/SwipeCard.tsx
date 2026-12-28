@@ -411,14 +411,16 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
               </>
             )}
 
-            <blockquote className="card-example">
-              <p className="card-example-en" lang="en">
-                {word.exampleEn}
-              </p>
-              <p className="card-example-ru" lang="ru">
-                {word.exampleRu}
-              </p>
-            </blockquote>
+            {word.exampleEn && word.exampleRu && (
+              <blockquote className="card-example">
+                <p className="card-example-en" lang="en">
+                  {word.exampleEn}
+                </p>
+                <p className="card-example-ru" lang="ru">
+                  {word.exampleRu}
+                </p>
+              </blockquote>
+            )}
 
             {word.hint && (
               <p className="card-note">

@@ -10,7 +10,7 @@ interface StudyScreenProps {
   config: SessionConfig;
   onConfigChange: (patch: Partial<SessionConfig>) => void;
   onUpdateSettings: (patch: Partial<Settings>) => void;
-  onStart: (config: SessionConfig, direction: Direction) => boolean;
+  onStart: (config: SessionConfig, direction: Direction, pool: Word[]) => boolean;
   onAgain: () => boolean;
   onRetryHard: () => boolean;
   onDismissSummary: () => void;
@@ -74,7 +74,7 @@ export function StudyScreen({
       config={config}
       onConfigChange={onConfigChange}
       onUpdateSettings={onUpdateSettings}
-      onStart={() => onStart(config, progress.settings.direction)}
+      onStart={(pool) => onStart(config, progress.settings.direction, pool)}
     />
   );
 }

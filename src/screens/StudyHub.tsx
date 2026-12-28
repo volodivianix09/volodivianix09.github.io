@@ -1,11 +1,13 @@
-import { useMemo, type CSSProperties } from 'react';
-import type { Level, ProgressData, SessionConfig, SessionMode, Settings, TopicId } from '../types';
-import { LEVELS, TOPICS } from '../data/topics';
-import { TOPIC_COUNTS, WORDS } from '../data';
+import { useMemo } from 'react';
+import type { Level, ProgressData, SessionConfig, SessionMode, Settings, TopicId, Word } from '../types';
+import { LEVELS } from '../data/topics';
+import { WORDS_TOTAL } from '../data';
+import { useWords } from '../hooks/useWords';
 import { buildQueue } from '../lib/deck';
 import { overallStats } from '../lib/stats';
 import { pluralDays, pluralMinutes, pluralWords } from '../lib/text';
 import { ProgressRing } from '../components/ProgressRing';
+import { TopicPicker, selectedTopicsLabel } from '../components/TopicPicker';
 import { IconArrowRight, IconCards, IconClock, IconFlame } from '../components/Icons';
 
 interface StudyHubProps {
@@ -13,7 +15,7 @@ interface StudyHubProps {
   config: SessionConfig;
   onConfigChange: (patch: Partial<SessionConfig>) => void;
   onUpdateSettings: (patch: Partial<Settings>) => void;
-  onStart: () => void;
+  onStart: (pool: Word[]) => void;
 }
 
 const SIZES = [10, 20, 30] as const;
@@ -26,32 +28,44 @@ const MODES: { id: SessionMode; label: string }[] = [
 
 export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, onStart }: StudyHubProps) {
   const now = Date.now();
-  const overall = useMemo(() => overallStats(progress, now, WORDS.length), [progress, now]);
-  const preview = useMemo(
-    () => buildQueue(WORDS, progress.cards, config, now).length,
+  const overall = useMemo(() => overallStats(progress, now, WORDS_TOTAL), [progress, now]);
+
+  // Слова выбранных тем подгружаются лениво; пустой список тем в настройках = все темы.
+  const selectedTopics = progress.settings.topics;
+  const { words: pool, loading } = useWords(selectedTopics);
+
+  const preview = useMemo(() => {
+    if (!pool) return null;
+    return buildQueue(pool, progress.cards, { ...config, topic: 'all' }, now).length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [progress.cards, config, now],
-  );
+  }, [pool, progress.cards, config, now]);
 
   const hour = new Date(now).getHours();
   const greet = hour < 5 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
   const left = Math.max(0, overall.dailyGoal - overall.todayReviewed);
-  const minutes = Math.max(1, Math.round(preview * 0.22));
+  const minutes = preview ? Math.max(1, Math.round(preview * 0.22)) : 1;
   const direction = progress.settings.direction;
 
   let emptyReason = '';
   if (preview === 0) {
     if (config.mode === 'new') {
-      emptyReason = 'Все слова этой подборки уже открыты. Попробуй режим «Умный» или «Повторение».';
+      emptyReason = 'Все слова выбранных тем уже открыты. Попробуй режим «Умный» или «Повторение».';
     } else if (config.mode === 'review') {
-      emptyReason = 'В этой подборке пока нечего повторять — сначала открой новые слова.';
+      emptyReason = 'В выбранных темах пока нечего повторять — сначала открой новые слова.';
     } else {
-      emptyReason = 'Для этой подборки нет слов. Выбери другую тему или уровень.';
+      emptyReason = 'Для выбранных тем и уровня нет слов. Выбери другой уровень или добавь темы.';
     }
   }
 
-  const setTopic = (topic: TopicId | 'all') => onConfigChange({ topic });
   const setLevel = (level: Level | 'all') => onConfigChange({ level });
+  const setTopics = (topics: TopicId[]) => onUpdateSettings({ topics });
+
+  const startDisabled = preview === null || preview === 0;
+  const startLabel = loading
+    ? 'Загружаем слова…'
+    : preview && preview > 0
+      ? `Начать подход · ${preview} ${pluralWords(preview)}`
+      : 'Нет слов для подхода';
 
   return (
     <section className="hub screen-enter" aria-labelledby="hub-title">
@@ -98,7 +112,7 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
             <span className="hub-stat-label">освоено</span>
           </div>
           <div className="hub-stat" role="listitem">
-            <span className="hub-stat-num num">{overall.learning > 0 ? overall.learning : 0}</span>
+            <span className="hub-stat-num num">{overall.learning}</span>
             <span className="hub-stat-label">в процессе</span>
           </div>
           <div className="hub-stat" role="listitem">
@@ -145,33 +159,11 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
         </div>
 
         <div className="setup-field">
-          <span className="setup-label">Тема</span>
-          <div className="chip-scroll" role="group" aria-label="Тема">
-            <button
-              type="button"
-              className={`topic-chip${config.topic === 'all' ? ' is-active' : ''}`}
-              style={{ '--hue': 262 } as CSSProperties}
-              aria-pressed={config.topic === 'all'}
-              onClick={() => setTopic('all')}
-            >
-              <i className="topic-dot" />
-              Все темы
-            </button>
-            {TOPICS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={`topic-chip${config.topic === t.id ? ' is-active' : ''}`}
-                style={{ '--hue': t.hue } as CSSProperties}
-                aria-pressed={config.topic === t.id}
-                onClick={() => setTopic(t.id)}
-              >
-                <i className="topic-dot" />
-                {t.ru}
-                <span className="chip-count num">{TOPIC_COUNTS[t.id] ?? 0}</span>
-              </button>
-            ))}
+          <div className="setup-label-row">
+            <span className="setup-label">Темы</span>
+            <span className="setup-selected">{selectedTopicsLabel(selectedTopics)}</span>
           </div>
+          <TopicPicker selected={selectedTopics} onChange={setTopics} showCounts ariaLabel="Темы для подхода" />
         </div>
 
         <div className="setup-field">
@@ -238,13 +230,16 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
         <button
           type="button"
           className="btn btn-primary hub-start"
-          disabled={preview === 0}
-          onClick={onStart}
+          disabled={startDisabled}
+          onClick={() => {
+            if (pool && preview && preview > 0) onStart(pool);
+          }}
           data-testid="start-session"
+          aria-busy={loading}
         >
           <IconCards size={20} />
-          <span>{preview > 0 ? `Начать подход · ${preview} ${pluralWords(preview)}` : 'Нет слов для подхода'}</span>
-          {preview > 0 && <IconArrowRight size={19} className="hub-start-arrow" />}
+          <span>{startLabel}</span>
+          {!startDisabled && <IconArrowRight size={19} className="hub-start-arrow" />}
         </button>
         {emptyReason && <p className="setup-empty">{emptyReason}</p>}
       </div>

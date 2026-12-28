@@ -2,7 +2,7 @@
  * Хранилище прогресса: localStorage, валидация «грязных» данных,
  * экспорт и импорт резервной копии JSON.
  */
-import type { CardState, DayStat, ProgressData, Settings } from '../types';
+import type { CardState, DayStat, ProgressData, Settings, TopicId } from '../types';
 
 export const STORAGE_KEY = 'lexi.progress.v1';
 
@@ -49,7 +49,35 @@ export function defaultSettings(): Settings {
     haptics: true,
     theme: 'system',
     onboardingDone: false,
+    topics: [],
   };
+}
+
+const VALID_TOPIC_IDS = new Set<TopicId>([
+  'basics',
+  'people',
+  'emotions',
+  'food',
+  'travel',
+  'city',
+  'home',
+  'work',
+  'nature',
+  'body',
+  'time',
+  'tech',
+]);
+
+/** Оставляет только известные темы без повторов; пустой список = все темы. */
+function sanitizeTopics(raw: unknown): TopicId[] {
+  if (!Array.isArray(raw)) return [];
+  const out: TopicId[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && VALID_TOPIC_IDS.has(item as TopicId) && !out.includes(item as TopicId)) {
+      out.push(item as TopicId);
+    }
+  }
+  return out;
 }
 
 export function createDefaultProgress(): ProgressData {
@@ -82,6 +110,7 @@ function sanitizeSettings(raw: unknown): Settings {
     theme,
     onboardingDone:
       typeof source.onboardingDone === 'boolean' ? source.onboardingDone : defaults.onboardingDone,
+    topics: sanitizeTopics(source.topics),
   };
 }
 

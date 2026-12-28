@@ -6,8 +6,9 @@ import type {
   SessionItem,
   SessionResult,
   SwipeDir,
+  Word,
 } from '../types';
-import { WORDS, WORDS_BY_ID } from '../data';
+import { getWord } from '../data';
 import { buildQueue, reinsertLearn } from '../lib/deck';
 import { recordReview } from '../lib/stats';
 
@@ -20,6 +21,8 @@ export interface ActiveSession {
   total: number;
   startedAt: number;
   undo: UndoEntry[];
+  /** Пул слов (выбранные темы) — нужен для следующего подхода после итогов. */
+  pool: Word[];
 }
 
 export interface UndoEntry {
@@ -32,11 +35,20 @@ export interface SummaryState {
   result: SessionResult;
   config: SessionConfig;
   direction: Direction;
+  pool: Word[];
 }
 
 export interface ProgressAccess {
   get: () => ProgressData;
   set: (next: ProgressData) => void;
+}
+
+function scrollTop() {
+  try {
+    window.scrollTo(0, 0);
+  } catch {
+    /* SSR/тесты без window */
+  }
 }
 
 export function useStudySession(access: ProgressAccess) {
@@ -47,7 +59,7 @@ export function useStudySession(access: ProgressAccess) {
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
-  const begin = useCallback((ids: string[], config: SessionConfig, direction: Direction) => {
+  const begin = useCallback((ids: string[], config: SessionConfig, direction: Direction, pool: Word[]) => {
     const next: ActiveSession = {
       config,
       direction,
@@ -56,26 +68,29 @@ export function useStudySession(access: ProgressAccess) {
       total: ids.length,
       startedAt: Date.now(),
       undo: [],
+      pool,
     };
     sessionRef.current = next;
     setSummary(null);
     setSession(next);
     // Подход начинается с верха экрана, даже если кнопку «Начать» нажали после прокрутки хаба.
-    try {
-      window.scrollTo(0, 0);
-    } catch {
-      /* SSR/тесты без window */
-    }
+    scrollTop();
   }, []);
 
+  /**
+   * Запускает подход по уже загруженному пулу слов (выбранные темы).
+   * Фильтр по уровню применяется внутри buildQueue; тема в конфиге всегда 'all',
+   * потому что пул уже ограничен выбранными темами.
+   */
   const start = useCallback(
-    (config: SessionConfig, direction: Direction): boolean => {
-      const queue = buildQueue(WORDS, accessRef.current.get().cards, config, Date.now());
+    (config: SessionConfig, direction: Direction, pool: Word[]): boolean => {
+      const queue = buildQueue(pool, accessRef.current.get().cards, { ...config, topic: 'all' }, Date.now());
       if (queue.length === 0) return false;
       begin(
         queue.map((w) => w.id),
         config,
         direction,
+        pool,
       );
       return true;
     },
@@ -115,12 +130,8 @@ export function useStudySession(access: ProgressAccess) {
       };
       setSession(null);
       sessionRef.current = null;
-      setSummary({ result, config: s.config, direction: s.direction });
-      try {
-        window.scrollTo(0, 0);
-      } catch {
-        /* ок */
-      }
+      setSummary({ result, config: s.config, direction: s.direction, pool: s.pool });
+      scrollTop();
     } else {
       const next: ActiveSession = { ...s, queue, results, undo };
       sessionRef.current = next;
@@ -153,11 +164,7 @@ export function useStudySession(access: ProgressAccess) {
   const exit = useCallback(() => {
     sessionRef.current = null;
     setSession(null);
-    try {
-      window.scrollTo(0, 0);
-    } catch {
-      /* ок */
-    }
+    scrollTop();
   }, []);
 
   const dismissSummary = useCallback(() => setSummary(null), []);
@@ -172,7 +179,7 @@ export function useStudySession(access: ProgressAccess) {
     }
     if (ids.length === 0) return false;
     const capped = ids.slice(0, 100);
-    begin(capped, { ...sum.config, mode: 'smart', size: capped.length }, sum.direction);
+    begin(capped, { ...sum.config, mode: 'smart', size: capped.length }, sum.direction, sum.pool);
     return true;
   }, [begin, summary]);
 
@@ -180,12 +187,12 @@ export function useStudySession(access: ProgressAccess) {
   const again = useCallback((): boolean => {
     const sum = summary;
     if (!sum) return false;
-    if (start(sum.config, sum.direction)) return true;
-    return start({ ...sum.config, mode: 'smart' }, sum.direction);
+    if (start(sum.config, sum.direction, sum.pool)) return true;
+    return start({ ...sum.config, mode: 'smart' }, sum.direction, sum.pool);
   }, [summary, start]);
 
   /** Слово для верхней карточки (или null). */
-  const currentWord = session ? WORDS_BY_ID[session.queue[0]] ?? null : null;
+  const currentWord = session ? getWord(session.queue[0]) ?? null : null;
 
   return { session, summary, currentWord, start, swipe, undo, exit, dismissSummary, retryHard, again };
 }

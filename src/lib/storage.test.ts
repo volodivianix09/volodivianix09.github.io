@@ -65,6 +65,7 @@ describe('storage: значения по умолчанию', () => {
       haptics: true,
       theme: 'system',
       onboardingDone: false,
+      topics: [],
     });
     s.dailyGoal = 99;
     expect(defaultSettings().dailyGoal).toBe(20);
@@ -108,7 +109,18 @@ describe('storage: sanitizeProgress', () => {
       haptics: true,
       theme: 'system',
       onboardingDone: true,
+      topics: [],
     });
+  });
+
+  it('topics: оставляет только известные темы без повторов, пустой или битый список — все темы', () => {
+    expect(sanitizeProgress({ settings: { topics: ['food', 'travel', 'food', 'nope', 42] } }).settings.topics).toEqual([
+      'food',
+      'travel',
+    ]);
+    expect(sanitizeProgress({ settings: { topics: [] } }).settings.topics).toEqual([]);
+    expect(sanitizeProgress({ settings: { topics: 'food' } }).settings.topics).toEqual([]);
+    expect(sanitizeProgress({}).settings.topics).toEqual([]);
   });
 
   it('dailyGoal ограничивает 5..200, направление и тему проверяет по допустимым значениям', () => {
@@ -128,6 +140,7 @@ describe('storage: sanitizeProgress', () => {
       haptics: false,
       theme: 'light',
       onboardingDone: false,
+      topics: [],
     });
   });
 

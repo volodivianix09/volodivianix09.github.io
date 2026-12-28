@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
-import type { Direction, ProgressData, SessionConfig, Settings } from './types';
-import { WORDS } from './data';
+import type { Direction, ProgressData, SessionConfig, Settings, TopicId, Word } from './types';
+import { WORDS_TOTAL } from './data';
 import { overallStats } from './lib/stats';
 import { createDefaultProgress, exportProgress, importProgress, loadProgress, saveProgress } from './lib/storage';
 import { pluralDays } from './lib/text';
@@ -89,9 +89,9 @@ export default function App() {
   }, []);
 
   const handleStart = useCallback(
-    (config: SessionConfig, direction: Direction): boolean => {
-      const ok = start(config, direction);
-      if (!ok) showToast('Для этой подборки нет слов — измени настройки подхода.', 'learn');
+    (config: SessionConfig, direction: Direction, pool: Word[]): boolean => {
+      const ok = start(config, direction, pool);
+      if (!ok) showToast('Для этой подборки нет слов — измени темы, уровень или режим.', 'learn');
       return ok;
     },
     [showToast, start],
@@ -157,15 +157,15 @@ export default function App() {
   }, [install, showToast]);
 
   const handleOnboarding = useCallback(
-    (direction: Direction, dailyGoal: number) => {
-      updateSettings({ direction, dailyGoal, onboardingDone: true });
+    (direction: Direction, dailyGoal: number, topics: TopicId[]) => {
+      updateSettings({ direction, dailyGoal, topics, onboardingDone: true });
       showToast('Готово! Первый подход ждёт тебя.', 'good');
     },
     [showToast, updateSettings],
   );
 
   const now = Date.now();
-  const overall = useMemo(() => overallStats(progress, now, WORDS.length), [progress, now]);
+  const overall = useMemo(() => overallStats(progress, now, WORDS_TOTAL), [progress, now]);
   const goalRatio = overall.dailyGoal > 0 ? Math.min(1, overall.todayReviewed / overall.dailyGoal) : 0;
   const immersive = tab === 'study' && (session !== null || summary !== null);
   const showOnboarding = !progress.settings.onboardingDone;
@@ -312,6 +312,7 @@ export default function App() {
         <Onboarding
           initialDirection={progress.settings.direction}
           initialGoal={progress.settings.dailyGoal}
+          initialTopics={progress.settings.topics}
           onComplete={handleOnboarding}
         />
       )}

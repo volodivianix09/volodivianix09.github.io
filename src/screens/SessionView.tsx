@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { SwipeDir, Word } from '../types';
 import { TOPIC_BY_ID } from '../data/topics';
-import { WORDS_BY_ID } from '../data';
+import { getWord } from '../data';
 import type { ActiveSession } from '../hooks/useStudySession';
 import { SwipeCard, type SwipeCardApi } from '../components/SwipeCard';
 import { IconArrowLeft, IconArrowRight, IconFlip, IconUndo, IconX } from '../components/Icons';
@@ -48,8 +48,8 @@ export function SessionView({ session, word, autoSpeak, haptics, onSwipe, onUndo
   const lastResult = done > 0 ? session.results[done - 1] : null;
   const nextWords = session.queue
     .slice(1, 3)
-    .map((id) => WORDS_BY_ID[id])
-    .filter(Boolean);
+    .map((id) => getWord(id))
+    .filter((w): w is Word => Boolean(w));
 
   const showNotice = useCallback((text: string) => {
     if (noticeTimer.current) window.clearTimeout(noticeTimer.current);

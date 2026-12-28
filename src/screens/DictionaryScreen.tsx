@@ -1,7 +1,8 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { CardState, ProgressData, TopicId, Word } from '../types';
 import { POS_RU, TOPIC_BY_ID, TOPICS } from '../data/topics';
-import { WORDS } from '../data';
+import { ALL_TOPIC_IDS, WORDS_TOTAL } from '../data';
+import { useWords } from '../hooks/useWords';
 import { speak } from '../lib/speech';
 import { pluralWords } from '../lib/text';
 import {
@@ -42,20 +43,23 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
   const [limit, setLimit] = useState(PAGE);
   const deferredQuery = useDeferredValue(query);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Словарь ищет по всей базе — чанки всех тем подгружаются лениво при открытии экрана.
+  const { words, loading } = useWords(ALL_TOPIC_IDS);
 
   useEffect(() => {
     setLimit(PAGE);
   }, [deferredQuery, topic]);
 
   const filtered = useMemo(() => {
+    if (!words) return [];
     const q = normalize(deferredQuery);
-    return WORDS.filter((w) => {
+    return words.filter((w) => {
       if (topic !== 'all' && w.topic !== topic) return false;
       if (!q) return true;
       if (normalize(w.en).includes(q) || normalize(w.ru).includes(q)) return true;
       return (w.altRu ?? []).some((a) => normalize(a).includes(q));
     });
-  }, [deferredQuery, topic]);
+  }, [words, deferredQuery, topic]);
 
   const visible = filtered.slice(0, limit);
   const hasMore = filtered.length > visible.length;
@@ -73,7 +77,7 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
           Словарь
         </h1>
         <p className="screen-sub">
-          {WORDS.length} {pluralWords(WORDS.length)} и выражений · 12 тем · уровни A1–C1
+          {WORDS_TOTAL.toLocaleString('ru-RU')} {pluralWords(WORDS_TOTAL)} и выражений · 12 тем · уровни A1–C1
         </p>
       </header>
 
@@ -137,13 +141,20 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
 
       <div className="dict-meta" aria-live="polite">
         <span>
-          {deferredQuery || topic !== 'all'
-            ? `Найдено: ${filtered.length} ${pluralWords(filtered.length)}`
-            : `Все слова: ${filtered.length}`}
+          {loading
+            ? 'Загружаем слова…'
+            : deferredQuery || topic !== 'all'
+              ? `Найдено: ${filtered.length.toLocaleString('ru-RU')} ${pluralWords(filtered.length)}`
+              : `Все слова: ${WORDS_TOTAL.toLocaleString('ru-RU')}`}
         </span>
       </div>
 
-      {visible.length === 0 ? (
+      {loading ? (
+        <div className="dict-skeleton card-panel" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          <p>Загружаем словарь…</p>
+        </div>
+      ) : visible.length === 0 ? (
         <div className="empty card-panel">
           <span className="empty-icon">
             <IconSearch size={26} />
@@ -212,14 +223,16 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
                       </button>
                     </div>
 
-                    <div className="dict-example">
-                      <p className="dict-example-en" lang="en">
-                        {w.exampleEn}
-                      </p>
-                      <p className="dict-example-ru" lang="ru">
-                        {w.exampleRu}
-                      </p>
-                    </div>
+                    {w.exampleEn && w.exampleRu && (
+                      <div className="dict-example">
+                        <p className="dict-example-en" lang="en">
+                          {w.exampleEn}
+                        </p>
+                        <p className="dict-example-ru" lang="ru">
+                          {w.exampleRu}
+                        </p>
+                      </div>
+                    )}
 
                     {w.altRu && w.altRu.length > 0 && (
                       <p className="dict-alt">
