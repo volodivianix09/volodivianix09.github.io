@@ -76,6 +76,7 @@ const DEFAULT_SETTINGS = {
   haptics: false,
   theme: 'dark',
   onboardingDone: true,
+  cardMode: 'visible',
 };
 
 async function openPage(opts = {}) {
@@ -109,7 +110,7 @@ async function openPage(opts = {}) {
 }
 
 const count = async (page) => (await page.getByTestId('session-count').textContent()).replace(/\s+/g, ' ').trim();
-const frontWord = async (page) => (await page.locator('.card-slot .card-front .card-word').textContent()).trim();
+const frontWord = async (page) => (await page.locator('.card-slot [data-testid="card-word"]').textContent()).trim();
 
 async function waitCount(page, expected, timeout = 4000) {
   await page.waitForFunction(
@@ -194,6 +195,14 @@ async function run() {
     assert.match(await dialog.locator('.onboarding-label-hint').innerText(), /1 тема\s*·\s*420\s*слов/);
     await dialog.getByTestId('topic-food').click();
 
+    // Режим карточек: по умолчанию «с переводом сразу», переключается на «без перевода»
+    assert.equal(await dialog.getByTestId('onboarding-cardmode-visible').getAttribute('aria-pressed'), 'true');
+    assert.equal(await dialog.getByTestId('onboarding-cardmode-quiz').getAttribute('aria-pressed'), 'false');
+    await dialog.getByTestId('onboarding-cardmode-quiz').click();
+    assert.equal(await dialog.getByTestId('onboarding-cardmode-quiz').getAttribute('aria-pressed'), 'true');
+    await dialog.getByTestId('onboarding-cardmode-visible').click();
+    assert.equal(await dialog.getByTestId('onboarding-cardmode-visible').getAttribute('aria-pressed'), 'true');
+
     await dialog.locator('.seg-btn', { hasText: 'RU → EN' }).click();
     await dialog.locator('.seg-btn', { hasText: '30 слов' }).click();
     await page.getByTestId('onboarding-start').click();
@@ -208,7 +217,11 @@ async function run() {
     await page.getByTestId('start-session').scrollIntoViewIfNeeded();
     await page.getByTestId('start-session').click();
     await page.locator('[data-testid="swipe-card"]').waitFor({ state: 'visible' });
-    const tag = (await page.locator('.card-slot .card-front .card-tag').innerText()).trim();
+    // Режим по умолчанию — с переводом сразу: перевод виден без нажатий, кнопки «Перевод» нет
+    assert.equal(await page.getByTestId('btn-flip').count(), 0, 'в режиме с переводом кнопка переворота не нужна');
+    const visibleTranslation = await page.locator('.card-slot [data-testid="card-translation"]').innerText();
+    assert.ok(visibleTranslation.trim().length > 0, 'перевод должен быть виден сразу');
+    const tag = (await page.locator('.card-slot .card-tag').first().innerText()).trim();
     assert.ok(['Еда', 'Путешествия'].includes(tag), 'карточка должна быть из выбранных тем, получено: ' + tag);
     await page.getByRole('button', { name: 'Выйти из подхода' }).click();
 
@@ -260,8 +273,8 @@ async function run() {
     await page.getByTestId('start-session').scrollIntoViewIfNeeded();
     await page.getByTestId('start-session').click();
     await page.locator('[data-testid="swipe-card"]').waitFor({ state: 'visible' });
-    assert.equal((await page.locator('.card-slot .card-front .card-tag').innerText()).trim(), 'Путешествия');
-    assert.equal((await page.locator('.card-slot .card-front .card-level').innerText()).trim(), 'C1');
+    assert.equal((await page.locator('.card-slot .card-tag').innerText()).trim(), 'Путешествия');
+    assert.equal((await page.locator('.card-slot .card-level').innerText()).trim(), 'C1');
     await page.getByRole('button', { name: 'Выйти из подхода' }).click();
 
     // «Все темы» возвращают полный набор
@@ -315,8 +328,8 @@ async function run() {
   });
 
   // ------------------------------------------------------------------
-  await test('4. Жесты: перетаскивание со штампами, возврат, свайп влево, тап-переворот', async () => {
-    const { context, page, errors } = await openPage();
+  await test('4. Жесты: перетаскивание со штампами, возврат, свайп влево, тап-переворот (режим без перевода)', async () => {
+    const { context, page, errors } = await openPage({ settings: { cardMode: 'quiz' } });
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
     await chooseSize(page, 10);
     await startSession(page);
@@ -354,9 +367,9 @@ async function run() {
     const box2 = await page.locator('[data-testid="swipe-card"]').boundingBox();
     await page.mouse.click(box2.x + box2.width / 2, box2.y + box2.height / 2);
     await page.waitForTimeout(750);
-    assert.ok(await page.locator('.card-inner').evaluate((el) => el.classList.contains('is-flipped')), 'карточка должна перевернуться');
-    assert.equal(await page.locator('.card-slot .card-back').getAttribute('aria-hidden'), 'false');
-    assert.ok((await page.locator('.card-slot .card-back .card-translation').innerText()).length > 0);
+    assert.equal(await page.locator('.card-inner').getAttribute('data-face'), 'back', 'карточка должна перевернуться');
+    assert.ok(await page.locator('.card-slot .card-face').evaluate((el) => el.classList.contains('card-back')));
+    assert.ok((await page.locator('.card-slot [data-testid="card-translation"]').innerText()).length > 0);
     assert.equal(await count(page), '3 / 11', 'переворот не должен менять счётчик');
 
     // Свайп по перевёрнутой карточке тоже работает
@@ -368,16 +381,16 @@ async function run() {
 
   // ------------------------------------------------------------------
   await test('5. Клавиатура: Пробел — переворот, ←/→ — свайпы, Z — вернуть, Esc — выход', async () => {
-    const { context, page, errors } = await openPage();
+    const { context, page, errors } = await openPage({ settings: { cardMode: 'quiz' } });
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
     await chooseSize(page, 10);
     await startSession(page);
     await page.keyboard.press('Space');
     await page.waitForTimeout(700);
-    assert.ok(await page.locator('.card-inner').evaluate((el) => el.classList.contains('is-flipped')));
+    assert.equal(await page.locator('.card-inner').getAttribute('data-face'), 'back');
     await page.keyboard.press('Space');
     await page.waitForTimeout(700);
-    assert.ok(!(await page.locator('.card-inner').evaluate((el) => el.classList.contains('is-flipped'))));
+    assert.equal(await page.locator('.card-inner').getAttribute('data-face'), 'front');
 
     await page.keyboard.press('ArrowRight');
     await waitCount(page, '2 / 10');
@@ -489,23 +502,23 @@ async function run() {
 
   // ------------------------------------------------------------------
   await test('9. Направление RU → EN: на лицевой стороне русское слово, ответ с IPA на обороте', async () => {
-    const { context, page, errors } = await openPage({ settings: { direction: 'ru-en' } });
+    const { context, page, errors } = await openPage({ settings: { direction: 'ru-en', cardMode: 'quiz' } });
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
     await chooseSize(page, 10);
     await startSession(page);
-    assert.match(await page.locator('.card-front .card-prompt').innerText(), /Переведи на английский/);
+    assert.match(await page.locator('.card-slot .card-prompt').innerText(), /Переведи на английский/);
     const prompt = await frontWord(page);
     assert.match(prompt, /[А-Яа-яЁё]/, 'на лицевой стороне должно быть русское слово: ' + prompt);
-    assert.equal(await page.locator('.card-front .card-ipa').count(), 0);
+    assert.equal(await page.locator('.card-slot .card-ipa').count(), 0);
     await page.getByTestId('btn-flip').click();
     await page.waitForTimeout(750);
-    const answer = (await page.locator('.card-back .card-word').innerText()).trim();
+    const answer = (await page.locator('.card-slot [data-testid="card-translation"]').innerText()).trim();
     assert.match(answer, /[A-Za-z]/, 'на обороте должен быть английский ответ: ' + answer);
-    assert.ok((await page.locator('.card-back .card-ipa').innerText()).includes('/'));
+    assert.ok((await page.locator('.card-slot .card-ipa').innerText()).includes('/'));
     // Пример есть у ~80% слов; если он есть — проверяем, что непустой
-    if ((await page.locator('.card-back .card-example-en').count()) > 0) {
-      assert.ok((await page.locator('.card-back .card-example-en').innerText()).length > 5);
-      assert.ok((await page.locator('.card-back .card-example-ru').innerText()).length > 5);
+    if ((await page.locator('.card-slot .card-example-en').count()) > 0) {
+      assert.ok((await page.locator('.card-slot .card-example-en').innerText()).length > 5);
+      assert.ok((await page.locator('.card-slot .card-example-ru').innerText()).length > 5);
     }
     await page.getByTestId('btn-know').click();
     await waitCount(page, '2 / 10');
@@ -809,7 +822,7 @@ async function run() {
       { width: 360, height: 640 },
       { width: 375, height: 667 },
     ]) {
-      const { context, page, errors } = await openPage({ mobile: true, viewport: vp });
+      const { context, page, errors } = await openPage({ mobile: true, viewport: vp, settings: { cardMode: 'quiz' } });
       await page.goto(BASE + '/', { waitUntil: 'networkidle' });
       const startBtn = page.getByTestId('start-session');
       await startBtn.scrollIntoViewIfNeeded();
@@ -843,7 +856,7 @@ async function run() {
       // Переворот и действия остаются доступны
       await page.getByTestId('btn-flip').click();
       await page.waitForTimeout(750);
-      assert.ok(await page.locator('.card-inner').evaluate((el) => el.classList.contains('is-flipped')));
+      assert.equal(await page.locator('.card-inner').getAttribute('data-face'), 'back');
       await page.getByTestId('btn-know').click();
       await waitCount(page, '2 / 20');
       assert.deepEqual(errors, []);
@@ -889,9 +902,9 @@ async function run() {
       await context.close();
     }
 
-    // Основные экраны (тёмная тема, десктоп)
+    // Основные экраны (тёмная тема, десктоп); сессия — в режиме «без перевода», чтобы проверить и переворот
     {
-      const { context, page, errors } = await openPage();
+      const { context, page, errors } = await openPage({ settings: { cardMode: 'quiz' } });
       await page.goto(BASE + '/', { waitUntil: 'networkidle' });
       assert.deepEqual(await audit(page), [], 'axe: хаб');
 
@@ -923,12 +936,12 @@ async function run() {
       await startSession(page);
       await page.waitForTimeout(600);
       assert.deepEqual(await audit(page), [], 'axe: сессия');
-      const visibleButtons = await page.evaluate(
-        () => Array.from(document.querySelectorAll('.swipe-card button')).filter((b) => !b.closest('[inert]')).length,
-      );
-      assert.equal(visibleButtons, 1, 'фокусируемой должна быть только кнопка видимой стороны карточки');
+      // На лицевой стороне quiz-карточки кнопок нет; после переворота доступна только кнопка озвучки
+      const frontButtons = await page.locator('.swipe-card button').count();
+      assert.equal(frontButtons, 0, 'на лицевой стороне quiz-карточки не должно быть фокусируемых кнопок');
       await page.getByTestId('btn-flip').click();
       await page.waitForTimeout(800);
+      assert.equal(await page.locator('.swipe-card button').count(), 1, 'на обороте должна быть одна кнопка озвучки');
       assert.deepEqual(await audit(page), [], 'axe: перевёрнутая карточка');
       await page.getByTestId('btn-flip').click();
       await page.waitForTimeout(700);
@@ -942,6 +955,59 @@ async function run() {
       assert.deepEqual(errors, []);
       await context.close();
     }
+  });
+
+  // ------------------------------------------------------------------
+  await test('18. Карточка по умолчанию — с переводом сразу; режим «без перевода» переключается в хабе и настройках', async () => {
+    const { context, page, errors } = await openPage();
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    await page.getByTestId('start-session').waitFor({ state: 'visible' });
+    assert.equal(await page.getByTestId('cardmode-visible').getAttribute('aria-pressed'), 'true', 'по умолчанию выбраны карточки с переводом');
+    await chooseSize(page, 10);
+    await startSession(page);
+
+    // Перевод, пример и часть речи видны сразу, без нажатий
+    assert.equal(await page.locator('.card-slot [data-testid="card-translation"]').isVisible(), true);
+    const tr = (await page.locator('.card-slot [data-testid="card-translation"]').innerText()).trim();
+    assert.ok(tr.length > 0, 'перевод должен быть непустым');
+    assert.equal(await page.getByTestId('btn-flip').count(), 0, 'кнопка «Перевод» не нужна в режиме с переводом');
+    assert.ok((await page.locator('.card-slot .card-pos').innerText()).length > 2);
+    if ((await page.locator('.card-slot .card-example-en').count()) > 0) {
+      assert.ok((await page.locator('.card-slot .card-example-ru').innerText()).length > 5);
+    }
+    // Тап по карточке в этом режиме ничего не прячет и не переворачивает
+    const box = await page.locator('[data-testid="swipe-card"]').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('.card-inner').getAttribute('data-face'), 'front');
+    assert.equal((await page.locator('.card-slot [data-testid="card-translation"]').innerText()).trim(), tr);
+    // Свайп работает как обычно
+    await page.getByTestId('btn-know').click();
+    await waitCount(page, '2 / 10');
+    await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+
+    // Переключаем в хабе на «Без перевода»
+    await page.getByTestId('cardmode-quiz').click();
+    assert.equal(await page.getByTestId('cardmode-quiz').getAttribute('aria-pressed'), 'true');
+    await startSession(page);
+    assert.equal(await page.locator('.card-slot [data-testid="card-translation"]').count(), 0, 'в режиме без перевода перевод скрыт');
+    assert.equal(await page.getByTestId('btn-flip').count(), 1);
+    await page.getByTestId('btn-flip').click();
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator('.card-inner').getAttribute('data-face'), 'back');
+    assert.equal(await page.locator('.card-slot [data-testid="card-translation"]').isVisible(), true, 'после нажатия перевод открывается');
+    await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+
+    // И в настройках: режим сохраняется после перезагрузки
+    await page.getByTestId('nav-settings').click();
+    await page.locator('.settings-screen').waitFor({ state: 'visible' });
+    assert.equal(await page.getByTestId('settings-cardmode-quiz').getAttribute('aria-pressed'), 'true');
+    await page.getByTestId('settings-cardmode-visible').click();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByTestId('nav-settings').click();
+    assert.equal(await page.getByTestId('settings-cardmode-visible').getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(errors, []);
+    await context.close();
   });
 
   console.log(`\nИтого: ${passed} из ${results.length} сценариев пройдено.`);

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
-import type { Direction, ProgressData, SessionConfig, Settings, TopicId, Word } from './types';
+import type { CardMode, Direction, ProgressData, SessionConfig, Settings, TopicId, Word } from './types';
 import { WORDS_TOTAL } from './data';
 import { overallStats } from './lib/stats';
 import { createDefaultProgress, exportProgress, importProgress, loadProgress, saveProgress } from './lib/storage';
@@ -157,8 +157,8 @@ export default function App() {
   }, [install, showToast]);
 
   const handleOnboarding = useCallback(
-    (direction: Direction, dailyGoal: number, topics: TopicId[]) => {
-      updateSettings({ direction, dailyGoal, topics, onboardingDone: true });
+    (direction: Direction, dailyGoal: number, topics: TopicId[], cardMode: CardMode) => {
+      updateSettings({ direction, dailyGoal, topics, cardMode, onboardingDone: true });
       showToast('Готово! Первый подход ждёт тебя.', 'good');
     },
     [showToast, updateSettings],
@@ -313,6 +313,7 @@ export default function App() {
           initialDirection={progress.settings.direction}
           initialGoal={progress.settings.dailyGoal}
           initialTopics={progress.settings.topics}
+          initialCardMode={progress.settings.cardMode}
           onComplete={handleOnboarding}
         />
       )}

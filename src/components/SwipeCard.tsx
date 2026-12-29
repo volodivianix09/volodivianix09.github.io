@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import type { Direction, SwipeDir, Word } from '../types';
+import type { CardMode, Direction, SwipeDir, Word } from '../types';
 import { POS_RU, TOPIC_BY_ID } from '../data/topics';
 import { speak } from '../lib/speech';
 import { IconBulb, IconFlip, IconSpeaker, IconSpeakerOff } from './Icons';
@@ -22,6 +22,8 @@ export interface SwipeCardApi {
 interface SwipeCardProps {
   word: Word;
   direction: Direction;
+  /** visible — слово и перевод сразу; quiz — перевод открывается нажатием/пробелом. */
+  mode: CardMode;
   autoSpeak: boolean;
   haptics: boolean;
   onSwipe(dir: SwipeDir, word: Word): void;
@@ -55,16 +57,25 @@ function wordSizeClass(text: string): string {
   return '';
 }
 
+function translationSizeClass(text: string): string {
+  if (text.length > 22) return ' card-translation--xs';
+  if (text.length > 12) return ' card-translation--s';
+  return '';
+}
+
 export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function SwipeCard(
-  { word, direction, autoSpeak, haptics, onSwipe, onFlyStart, onFlipChange },
+  { word, direction, mode, autoSpeak, haptics, onSwipe, onFlyStart, onFlipChange },
   ref,
 ) {
   const topic = TOPIC_BY_ID[word.topic];
   const cardRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
   const knowStampRef = useRef<HTMLSpanElement>(null);
   const learnStampRef = useRef<HTMLSpanElement>(null);
   const flyingRef = useRef(false);
   const flippedRef = useRef(false);
+  const switchingRef = useRef(false);
+  const flipTimersRef = useRef<number[]>([]);
   const [flipped, setFlipped] = useState(false);
   const onSwipeRef = useRef(onSwipe);
   onSwipeRef.current = onSwipe;
@@ -89,25 +100,30 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
   });
 
   const isEnFirst = direction === 'en-ru';
+  const isQuiz = mode === 'quiz';
   const promptWord = isEnFirst ? word.en : word.ru;
+  const answerWord = isEnFirst ? word.ru : word.en;
+  const watermark = promptWord.trim().charAt(0).toUpperCase();
 
   useEffect(
     () => () => {
       flightCleanupRef.current?.();
+      for (const t of flipTimersRef.current) window.clearTimeout(t);
+      flipTimersRef.current = [];
     },
     [],
   );
 
-  // Автопроизношение: английское слово озвучивается при показе (EN→RU)
-  // или в момент переворота, когда открывается ответ (RU→EN).
+  // Автопроизношение: английское слово звучит сразу при показе (режим с переводом
+  // и EN→RU) или в момент открытия ответа (quiz + RU→EN).
   useEffect(() => {
-    if (!autoSpeak) return;
-    if (direction === 'en-ru') {
+    if (!autoSpeak) return undefined;
+    if (mode === 'visible' || direction === 'en-ru') {
       const t = window.setTimeout(() => speak(word.en), 240);
       return () => window.clearTimeout(t);
     }
     return undefined;
-  }, [autoSpeak, direction, word.en]);
+  }, [autoSpeak, direction, mode, word.en]);
 
   const setStamps = useCallback((know: number, learn: number, animate = false) => {
     for (const [el, value] of [
@@ -122,23 +138,59 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
     }
   }, []);
 
-  const resetDragStyle = useCallback((animated: boolean) => {
-    const el = cardRef.current;
-    if (!el) return;
-    el.style.transition = animated && !prefersReducedMotion() ? 'transform 460ms cubic-bezier(.2,1.35,.4,1)' : 'none';
-    el.style.transform = '';
-    setStamps(0, 0, true);
-  }, [setStamps]);
+  const resetDragStyle = useCallback(
+    (animated: boolean) => {
+      const el = cardRef.current;
+      if (!el) return;
+      el.style.transition =
+        animated && !prefersReducedMotion() ? 'transform 460ms cubic-bezier(.2,1.35,.4,1)' : 'none';
+      el.style.transform = '';
+      setStamps(0, 0, true);
+    },
+    [setStamps],
+  );
 
   const toggleFlip = useCallback(() => {
-    if (flyingRef.current) return;
+    if (!isQuiz || flyingRef.current || switchingRef.current) return;
     const next = !flippedRef.current;
-    flippedRef.current = next;
-    setFlipped(next);
-    onFlipChangeRef.current?.(next);
+
+    const finishSwitch = () => {
+      flippedRef.current = next;
+      setFlipped(next);
+      onFlipChangeRef.current?.(next);
+      if (next && direction === 'ru-en' && autoSpeak) speak(word.en);
+    };
+
     if (haptics) tapFeedback(6);
-    if (next && direction === 'ru-en' && autoSpeak) speak(word.en);
-  }, [autoSpeak, direction, haptics, word.en]);
+
+    const inner = innerRef.current;
+    if (!inner || prefersReducedMotion()) {
+      finishSwitch();
+      return;
+    }
+
+    // Безопасный «переворот» без 3D-слоёв: карточка поворачивается до ~72°,
+    // в этот момент подменяется содержимое и карточка возвращается обратно.
+    // Так на iOS Safari никогда не видны одновременно обе стороны и зеркальный текст.
+    const sign = next ? 1 : -1;
+    switchingRef.current = true;
+    inner.style.transition = 'transform 150ms cubic-bezier(.45,0,.8,.4)';
+    inner.style.transform = `perspective(1100px) rotateY(${sign * 72}deg)`;
+
+    const t1 = window.setTimeout(() => {
+      finishSwitch();
+      inner.style.transition = 'none';
+      inner.style.transform = `perspective(1100px) rotateY(${-sign * 72}deg)`;
+      void inner.offsetWidth;
+      inner.style.transition = 'transform 210ms cubic-bezier(.2,.8,.3,1)';
+      inner.style.transform = 'perspective(1100px) rotateY(0deg)';
+      const t2 = window.setTimeout(() => {
+        switchingRef.current = false;
+      }, 215);
+      flipTimersRef.current.push(t2);
+    }, 155);
+    flipTimersRef.current.push(t1);
+  }, [autoSpeak, direction, haptics, isQuiz, word.en]);
 
   const commit = useCallback(
     (dir: SwipeDir, dy: number) => {
@@ -205,7 +257,7 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
   );
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (flyingRef.current) return;
+    if (flyingRef.current || switchingRef.current) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
     const d = drag.current;
@@ -268,7 +320,7 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
       return;
     }
     const now = performance.now();
-    // Короткий тап без движения — переворот карточки.
+    // Короткий тап без движения: в режиме quiz — переворот, в режиме с переводом — ничего.
     if (!d.moved && now - d.startT < 600) {
       resetDragStyle(false);
       toggleFlip();
@@ -291,7 +343,7 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
 
   const onSpeakClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (e.type === 'click') speak(word.en);
+    speak(word.en);
   };
   const stopPointer = (e: ReactPointerEvent) => {
     e.stopPropagation();
@@ -299,7 +351,6 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
   };
 
   const style = { '--hue': topic.hue } as CSSProperties;
-  const watermark = (isEnFirst ? word.en : word.ru).trim().charAt(0).toUpperCase();
 
   const speakButton = (
     <button
@@ -313,10 +364,44 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
     </button>
   );
 
+  const topBar = (
+    <header className="card-top">
+      <span className="card-tag">
+        <i className="topic-dot" />
+        {topic.ru}
+      </span>
+      <span className="card-top-right">
+        <span className="card-level">{word.level}</span>
+        {(!isQuiz || flipped) && speakButton}
+      </span>
+    </header>
+  );
+
+  const exampleBlock =
+    word.exampleEn && word.exampleRu ? (
+      <blockquote className="card-example">
+        <p className="card-example-en" lang="en">
+          {word.exampleEn}
+        </p>
+        <p className="card-example-ru" lang="ru">
+          {word.exampleRu}
+        </p>
+      </blockquote>
+    ) : null;
+
+  const noteBlock = word.hint ? (
+    <p className="card-note">
+      <IconBulb size={16} />
+      <span>{word.hint}</span>
+    </p>
+  ) : null;
+
+  const faceClass = isQuiz ? (flipped ? 'card-back' : 'card-front') : 'card-face--visible';
+
   return (
     <div
       ref={cardRef}
-      className="swipe-card"
+      className={`swipe-card card-mode-${mode}`}
       style={style}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -325,114 +410,132 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
       role="group"
       aria-label={`Карточка слова: ${word.en}`}
       data-testid="swipe-card"
+      data-mode={mode}
     >
-      <div className={`card-inner${flipped ? ' is-flipped' : ''}`}>
-        {/* ЛИЦЕВАЯ СТОРОНА */}
-        <article className="card-face card-front" aria-hidden={flipped} inert={flipped}>
-          <div className="card-aura" aria-hidden="true" />
+      <div ref={innerRef} className="card-inner" data-face={isQuiz && flipped ? 'back' : 'front'}>
+        <article className={`card-face ${faceClass}`} data-testid="card-face">
+          <div className={`card-aura${isQuiz && flipped ? ' card-aura--back' : ''}`} aria-hidden="true" />
           <span className="card-watermark" aria-hidden="true">
             {watermark}
           </span>
 
-          <header className="card-top">
-            <span className="card-tag">
-              <i className="topic-dot" />
-              {topic.ru}
-            </span>
-            <span className="card-top-right">
-              <span className="card-level">{word.level}</span>
-              {isEnFirst && speakButton}
-            </span>
-          </header>
+          {topBar}
 
-          <div className="card-main">
-            <p className="card-prompt">{isEnFirst ? 'Переведи на русский' : 'Переведи на английский'}</p>
-            <div className="card-word-row">
-              <h2
-                className={`card-word${isEnFirst ? ' card-word--en' : ' card-word--ru'}${wordSizeClass(promptWord)}`}
-                lang={isEnFirst ? 'en' : 'ru'}
-              >
-                {promptWord}
-              </h2>
-            </div>
-            <div className="card-meta">
-              {isEnFirst && <span className="card-ipa">/{word.ipa}/</span>}
-              <span className="card-pos">{POS_RU[word.pos]}</span>
-            </div>
-          </div>
-
-          <footer className="card-foot">
-            <span className="card-hint">
-              <IconFlip size={15} />
-              Нажми, чтобы увидеть перевод
-            </span>
-          </footer>
-        </article>
-
-        {/* ОБОРОТНАЯ СТОРОНА */}
-        <article className="card-face card-back" aria-hidden={!flipped} inert={!flipped}>
-          <div className="card-aura card-aura--back" aria-hidden="true" />
-
-          <header className="card-top">
-            <span className="card-tag">
-              <i className="topic-dot" />
-              {topic.ru}
-            </span>
-            <span className="card-top-right">
-              <span className="card-level">{word.level}</span>
-              {speakButton}
-            </span>
-          </header>
-
-          <div className="card-main card-main--back">
-            <p className="card-prompt">{isEnFirst ? 'Перевод' : 'Ответ'}</p>
-            {isEnFirst ? (
-              <>
-                <p className="card-translation" lang="ru">
-                  {word.ru}
-                </p>
-                {word.altRu && word.altRu.length > 0 && (
-                  <p className="card-alt" lang="ru">
-                    {word.altRu.join(' · ')}
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
+          {mode === 'visible' ? (
+            /* ---------- РЕЖИМ «С ПЕРЕВОДОМ СРАЗУ» ---------- */
+            <>
+              <div className="card-main card-main--visible">
                 <div className="card-word-row">
-                  <h2 className={`card-word card-word--en${wordSizeClass(word.en)}`} lang="en">
-                    {word.en}
+                  <h2
+                    className={`card-word ${isEnFirst ? 'card-word--en' : 'card-word--ru'}${wordSizeClass(promptWord)}`}
+                    lang={isEnFirst ? 'en' : 'ru'}
+                    data-testid="card-word"
+                  >
+                    {promptWord}
                   </h2>
                 </div>
                 <div className="card-meta">
-                  <span className="card-ipa">/{word.ipa}/</span>
+                  {isEnFirst && <span className="card-ipa">/{word.ipa}/</span>}
                   <span className="card-pos">{POS_RU[word.pos]}</span>
                 </div>
-              </>
-            )}
 
-            {word.exampleEn && word.exampleRu && (
-              <blockquote className="card-example">
-                <p className="card-example-en" lang="en">
-                  {word.exampleEn}
+                <span className="card-divider" aria-hidden="true" />
+
+                <p
+                  className={`card-translation card-translation--visible${
+                    isEnFirst ? '' : ' card-translation--en'
+                  }${translationSizeClass(answerWord)}`}
+                  lang={isEnFirst ? 'ru' : 'en'}
+                  data-testid="card-translation"
+                >
+                  {answerWord}
                 </p>
-                <p className="card-example-ru" lang="ru">
-                  {word.exampleRu}
-                </p>
-              </blockquote>
-            )}
+                {isEnFirst ? (
+                  word.altRu && word.altRu.length > 0 ? (
+                    <p className="card-alt card-alt--visible" lang="ru">
+                      {word.altRu.join(' · ')}
+                    </p>
+                  ) : null
+                ) : (
+                  <div className="card-meta card-meta--visible">
+                    <span className="card-ipa">/{word.ipa}/</span>
+                  </div>
+                )}
 
-            {word.hint && (
-              <p className="card-note">
-                <IconBulb size={16} />
-                <span>{word.hint}</span>
-              </p>
-            )}
-          </div>
-
-          <footer className="card-foot">
-            <span className="card-hint">Свайпни вправо, если запомнил</span>
-          </footer>
+                {exampleBlock}
+                {noteBlock}
+              </div>
+              <footer className="card-foot">
+                <span className="card-hint">Вправо — знаю, влево — повторить</span>
+              </footer>
+            </>
+          ) : flipped ? (
+            /* ---------- ОБОРОТ (режим «без перевода») ---------- */
+            <>
+              <div className="card-main card-main--back">
+                <p className="card-prompt">{isEnFirst ? 'Перевод' : 'Ответ'}</p>
+                {isEnFirst ? (
+                  <>
+                    <p className="card-translation" lang="ru" data-testid="card-translation">
+                      {word.ru}
+                    </p>
+                    {word.altRu && word.altRu.length > 0 && (
+                      <p className="card-alt" lang="ru">
+                        {word.altRu.join(' · ')}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="card-word-row">
+                      <h2
+                        className={`card-word card-word--en${wordSizeClass(word.en)}`}
+                        lang="en"
+                        data-testid="card-translation"
+                      >
+                        {word.en}
+                      </h2>
+                    </div>
+                    <div className="card-meta">
+                      <span className="card-ipa">/{word.ipa}/</span>
+                      <span className="card-pos">{POS_RU[word.pos]}</span>
+                    </div>
+                  </>
+                )}
+                {exampleBlock}
+                {noteBlock}
+              </div>
+              <footer className="card-foot">
+                <span className="card-hint">Свайпни вправо, если запомнил</span>
+              </footer>
+            </>
+          ) : (
+            /* ---------- ЛИЦЕВАЯ СТОРОНА (режим «без перевода») ---------- */
+            <>
+              <div className="card-main">
+                <p className="card-prompt">{isEnFirst ? 'Переведи на русский' : 'Переведи на английский'}</p>
+                <div className="card-word-row">
+                  <h2
+                    className={`card-word ${isEnFirst ? 'card-word--en' : 'card-word--ru'}${wordSizeClass(promptWord)}`}
+                    lang={isEnFirst ? 'en' : 'ru'}
+                    data-testid="card-word"
+                  >
+                    {promptWord}
+                  </h2>
+                </div>
+                <div className="card-meta">
+                  {isEnFirst && <span className="card-ipa">/{word.ipa}/</span>}
+                  <span className="card-pos">{POS_RU[word.pos]}</span>
+                </div>
+              </div>
+              <footer className="card-foot">
+                <span className="card-hint">
+                  <IconFlip size={15} />
+                  Нажми, чтобы увидеть перевод
+                </span>
+              </footer>
+            </>
+          )}
         </article>
       </div>
 

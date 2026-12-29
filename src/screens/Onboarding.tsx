@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Direction, TopicId } from '../types';
+import type { CardMode, Direction, TopicId } from '../types';
 import { Brand } from '../components/Brand';
 import { TopicPicker, selectedTopicsLabel } from '../components/TopicPicker';
 import { IconArrowLeft, IconArrowRight, IconFlip, IconSparkle } from '../components/Icons';
@@ -8,15 +8,23 @@ interface OnboardingProps {
   initialDirection: Direction;
   initialGoal: number;
   initialTopics: TopicId[];
-  onComplete: (direction: Direction, dailyGoal: number, topics: TopicId[]) => void;
+  initialCardMode: CardMode;
+  onComplete: (direction: Direction, dailyGoal: number, topics: TopicId[], cardMode: CardMode) => void;
 }
 
 const GOALS = [10, 20, 30, 50] as const;
 
-export function Onboarding({ initialDirection, initialGoal, initialTopics, onComplete }: OnboardingProps) {
+export function Onboarding({
+  initialDirection,
+  initialGoal,
+  initialTopics,
+  initialCardMode,
+  onComplete,
+}: OnboardingProps) {
   const [direction, setDirection] = useState<Direction>(initialDirection);
   const [goal, setGoal] = useState<number>(GOALS.includes(initialGoal as (typeof GOALS)[number]) ? initialGoal : 20);
   const [topics, setTopics] = useState<TopicId[]>(initialTopics);
+  const [cardMode, setCardMode] = useState<CardMode>(initialCardMode);
   const cardRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -82,7 +90,7 @@ export function Onboarding({ initialDirection, initialGoal, initialTopics, onCom
               <IconFlip size={19} />
             </span>
             <span>
-              <b>Нажми на карточку</b> — увидишь перевод, пример и подсказку.
+              <b>Перевод сразу или по нажатию</b> — выбери режим карточек ниже: с переводом или без.
             </span>
           </li>
           <li className="onboarding-step">
@@ -136,6 +144,34 @@ export function Onboarding({ initialDirection, initialGoal, initialTopics, onCom
         </div>
 
         <div className="onboarding-field">
+          <span className="onboarding-label" id="ob-cardmode">
+            Карточки
+          </span>
+          <div className="seg seg--wide seg--stack" role="group" aria-labelledby="ob-cardmode">
+            <button
+              type="button"
+              className={`seg-btn${cardMode === 'visible' ? ' is-active' : ''}`}
+              aria-pressed={cardMode === 'visible'}
+              data-testid="onboarding-cardmode-visible"
+              onClick={() => setCardMode('visible')}
+            >
+              <span>С переводом сразу</span>
+              <span className="seg-sub">слово, перевод и пример</span>
+            </button>
+            <button
+              type="button"
+              className={`seg-btn${cardMode === 'quiz' ? ' is-active' : ''}`}
+              aria-pressed={cardMode === 'quiz'}
+              data-testid="onboarding-cardmode-quiz"
+              onClick={() => setCardMode('quiz')}
+            >
+              <span>Без перевода</span>
+              <span className="seg-sub">сначала вспомни</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="onboarding-field">
           <span className="onboarding-label" id="ob-goal">
             Дневная цель
           </span>
@@ -157,7 +193,7 @@ export function Onboarding({ initialDirection, initialGoal, initialTopics, onCom
         <button
           type="button"
           className="btn btn-primary onboarding-start"
-          onClick={() => onComplete(direction, goal, topics)}
+          onClick={() => onComplete(direction, goal, topics, cardMode)}
           data-testid="onboarding-start"
         >
           Начать учить

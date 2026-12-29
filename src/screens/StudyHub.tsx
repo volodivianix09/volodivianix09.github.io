@@ -159,6 +159,32 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
         </div>
 
         <div className="setup-field">
+          <span className="setup-label" id="lbl-cardmode">
+            Карточки
+          </span>
+          <div className="seg seg--wide" role="group" aria-labelledby="lbl-cardmode">
+            <button
+              type="button"
+              className={`seg-btn${progress.settings.cardMode === 'visible' ? ' is-active' : ''}`}
+              aria-pressed={progress.settings.cardMode === 'visible'}
+              data-testid="cardmode-visible"
+              onClick={() => onUpdateSettings({ cardMode: 'visible' })}
+            >
+              С переводом
+            </button>
+            <button
+              type="button"
+              className={`seg-btn${progress.settings.cardMode === 'quiz' ? ' is-active' : ''}`}
+              aria-pressed={progress.settings.cardMode === 'quiz'}
+              data-testid="cardmode-quiz"
+              onClick={() => onUpdateSettings({ cardMode: 'quiz' })}
+            >
+              Без перевода
+            </button>
+          </div>
+        </div>
+
+        <div className="setup-field">
           <div className="setup-label-row">
             <span className="setup-label">Темы</span>
             <span className="setup-selected">{selectedTopicsLabel(selectedTopics)}</span>

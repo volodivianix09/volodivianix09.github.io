@@ -66,6 +66,7 @@ describe('storage: значения по умолчанию', () => {
       theme: 'system',
       onboardingDone: false,
       topics: [],
+      cardMode: 'visible',
     });
     s.dailyGoal = 99;
     expect(defaultSettings().dailyGoal).toBe(20);
@@ -110,7 +111,15 @@ describe('storage: sanitizeProgress', () => {
       theme: 'system',
       onboardingDone: true,
       topics: [],
+      cardMode: 'visible',
     });
+  });
+
+  it('cardMode: quiz сохраняется, неизвестные значения сбрасываются на visible', () => {
+    expect(sanitizeProgress({ settings: { cardMode: 'quiz' } }).settings.cardMode).toBe('quiz');
+    expect(sanitizeProgress({ settings: { cardMode: 'visible' } }).settings.cardMode).toBe('visible');
+    expect(sanitizeProgress({ settings: { cardMode: 'weird' } }).settings.cardMode).toBe('visible');
+    expect(sanitizeProgress({}).settings.cardMode).toBe('visible');
   });
 
   it('topics: оставляет только известные темы без повторов, пустой или битый список — все темы', () => {
@@ -141,6 +150,7 @@ describe('storage: sanitizeProgress', () => {
       theme: 'light',
       onboardingDone: false,
       topics: [],
+      cardMode: 'visible',
     });
   });
 

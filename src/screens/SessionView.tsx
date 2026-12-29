@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { SwipeDir, Word } from '../types';
+import type { CardMode, SwipeDir, Word } from '../types';
 import { TOPIC_BY_ID } from '../data/topics';
 import { getWord } from '../data';
 import type { ActiveSession } from '../hooks/useStudySession';
@@ -9,6 +9,7 @@ import { IconArrowLeft, IconArrowRight, IconFlip, IconUndo, IconX } from '../com
 interface SessionViewProps {
   session: ActiveSession;
   word: Word;
+  cardMode: CardMode;
   autoSpeak: boolean;
   haptics: boolean;
   onSwipe: (dir: SwipeDir, wordId?: string) => void;
@@ -33,8 +34,9 @@ function GhostCard({ word, depth }: { word: Word; depth: number }) {
   );
 }
 
-export function SessionView({ session, word, autoSpeak, haptics, onSwipe, onUndo, onExit }: SessionViewProps) {
+export function SessionView({ session, word, cardMode, autoSpeak, haptics, onSwipe, onUndo, onExit }: SessionViewProps) {
   const apiRef = useRef<SwipeCardApi>(null);
+  const isQuiz = cardMode === 'quiz';
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
   const noticeTimer = useRef<number | null>(null);
@@ -100,6 +102,7 @@ export function SessionView({ session, word, autoSpeak, haptics, onSwipe, onUndo
         e.preventDefault();
         apiRef.current?.swipe('learn');
       } else if (e.key === ' ' || e.key === 'Enter') {
+        if (!isQuiz) return;
         if (target && target.closest('button')) return;
         e.preventDefault();
         apiRef.current?.flip();
@@ -113,7 +116,7 @@ export function SessionView({ session, word, autoSpeak, haptics, onSwipe, onUndo
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flying, handleUndo, onExit]);
+  }, [flying, handleUndo, isQuiz, onExit]);
 
   useEffect(
     () => () => {
@@ -128,11 +131,15 @@ export function SessionView({ session, word, autoSpeak, haptics, onSwipe, onUndo
         Подход: карточка {Math.min(done + 1, total)} из {total}
       </h1>
       <p className="sr-only">
-        Управление: стрелка вправо — знаю, стрелка влево — повторить, пробел — перевернуть карточку, Z — вернуть
-        последнюю карточку, Escape — выйти.
+        Управление: стрелка вправо — знаю, стрелка влево — повторить,
+        {isQuiz ? ' пробел — перевернуть карточку,' : ''} Z — вернуть последнюю карточку, Escape — выйти.
       </p>
       <p className="sr-only" role="status" aria-live="polite">
-        {flying ? '' : `Карточка ${Math.min(done + 1, total)} из ${total}: ${session.direction === 'en-ru' ? word.en : word.ru}.`}
+        {flying
+          ? ''
+          : isQuiz
+            ? `Карточка ${Math.min(done + 1, total)} из ${total}: ${session.direction === 'en-ru' ? word.en : word.ru}.`
+            : `Карточка ${Math.min(done + 1, total)} из ${total}: ${word.en} — ${word.ru}.`}
       </p>
       <header className="session-head">
         <button type="button" className="icon-btn session-close" onClick={onExit} aria-label="Выйти из подхода">
@@ -176,6 +183,7 @@ export function SessionView({ session, word, autoSpeak, haptics, onSwipe, onUndo
               ref={apiRef}
               word={word}
               direction={session.direction}
+              mode={cardMode}
               autoSpeak={autoSpeak}
               haptics={haptics}
               onSwipe={handleCardSwipe}
@@ -210,18 +218,20 @@ export function SessionView({ session, word, autoSpeak, haptics, onSwipe, onUndo
           </span>
           <span className="act-label">Повторить</span>
         </button>
-        <button
-          type="button"
-          className="act act--flip"
-          onClick={() => apiRef.current?.flip()}
-          aria-label="Перевернуть карточку и показать перевод"
-          data-testid="btn-flip"
-        >
-          <span className="act-circle">
-            <IconFlip size={26} />
-          </span>
-          <span className="act-label">Перевод</span>
-        </button>
+        {isQuiz && (
+          <button
+            type="button"
+            className="act act--flip"
+            onClick={() => apiRef.current?.flip()}
+            aria-label="Перевернуть карточку и показать перевод"
+            data-testid="btn-flip"
+          >
+            <span className="act-circle">
+              <IconFlip size={26} />
+            </span>
+            <span className="act-label">Перевод</span>
+          </button>
+        )}
         <button
           type="button"
           className="act act--know"
@@ -237,8 +247,13 @@ export function SessionView({ session, word, autoSpeak, haptics, onSwipe, onUndo
       </div>
 
       <p className="kbd-hint" aria-hidden="true">
-        <kbd>←</kbd> повторить <span>·</span> <kbd>Пробел</kbd> перевод <span>·</span> <kbd>→</kbd> знаю
-        <span>·</span> <kbd>Z</kbd> вернуть
+        <kbd>←</kbd> повторить <span>·</span>
+        {isQuiz && (
+          <>
+            <kbd>Пробел</kbd> перевод <span>·</span>
+          </>
+        )}
+        <kbd>→</kbd> знаю <span>·</span> <kbd>Z</kbd> вернуть
       </p>
     </section>
   );

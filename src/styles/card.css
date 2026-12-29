@@ -112,16 +112,13 @@
   cursor: grabbing;
 }
 
+/* Внутри одна видимая сторона; «переворот» делает JS (поворот до ~72°, подмена контента, возврат),
+   поэтому на iOS Safari никогда не видны две стороны одновременно. */
 .card-inner {
   position: absolute;
   inset: 0;
-  transform-style: preserve-3d;
-  transition: transform 0.58s cubic-bezier(0.2, 0.85, 0.25, 1);
+  transform-origin: 50% 50%;
   will-change: transform;
-}
-
-.card-inner.is-flipped {
-  transform: rotateY(180deg);
 }
 
 .card-face {
@@ -135,8 +132,6 @@
   background: var(--paper);
   color: var(--paper-ink);
   box-shadow: var(--paper-shadow);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 
 .card-face::before {
@@ -149,10 +144,6 @@
   border-radius: 0 4px 4px 0;
   background: oklch(0.66 0.18 var(--hue));
   opacity: 0.9;
-}
-
-.card-back {
-  transform: rotateY(180deg);
 }
 
 .card-aura {
@@ -676,12 +667,132 @@
   transform: rotate(-10deg);
 }
 
+/* ============================================================
+   Режим «с переводом сразу»: слово + перевод + пример на одной стороне
+   ============================================================ */
+.card-mode-visible .card-word--en {
+  font-size: clamp(38px, 10.5vw, 56px);
+}
+
+.card-mode-visible .card-word--en.card-word--s {
+  font-size: clamp(30px, 8.2vw, 44px);
+}
+
+.card-mode-visible .card-word--en.card-word--xs {
+  font-size: clamp(24px, 6.6vw, 34px);
+}
+
+.card-mode-visible .card-word--ru {
+  font-size: clamp(28px, 8vw, 40px);
+}
+
+.card-mode-visible .card-word--ru.card-word--s {
+  font-size: clamp(24px, 6.8vw, 34px);
+}
+
+.card-mode-visible .card-word--ru.card-word--xs {
+  font-size: clamp(20px, 5.8vw, 28px);
+}
+
+.card-main--visible {
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.card-divider {
+  display: block;
+  width: 32px;
+  height: 3px;
+  margin: 10px 0 8px;
+  border-radius: 3px;
+  background: oklch(0.66 0.16 var(--hue) / 0.6);
+  flex: none;
+}
+
+.card-translation--visible {
+  font-family: var(--font-ui);
+  font-weight: 800;
+  font-size: clamp(26px, 7.2vw, 36px);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  color: var(--paper-ink);
+}
+
+.card-translation--visible.card-translation--s {
+  font-size: clamp(22px, 6vw, 30px);
+}
+
+.card-translation--visible.card-translation--xs {
+  font-size: clamp(19px, 5.2vw, 26px);
+}
+
+.card-translation--visible.card-translation--en {
+  font-family: var(--font-display);
+  font-weight: 620;
+  font-size: clamp(28px, 7.6vw, 40px);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.card-translation--visible.card-translation--en.card-translation--s {
+  font-size: clamp(24px, 6.4vw, 33px);
+}
+
+.card-translation--visible.card-translation--en.card-translation--xs {
+  font-size: clamp(20px, 5.4vw, 28px);
+}
+
+.card-alt--visible {
+  margin-top: 4px;
+  font-size: 13.5px;
+}
+
+.card-meta--visible {
+  margin-top: 4px;
+}
+
+.card-main--visible .card-meta {
+  margin-top: 8px;
+}
+
+.card-main--visible .card-example {
+  width: 100%;
+  margin-top: 11px;
+  text-align: left;
+}
+
+.card-main--visible .card-note {
+  margin-top: 9px;
+  text-align: left;
+  width: 100%;
+}
+
+/* На невысоких экранах в режиме с переводом прячем подсказку, чтобы всё поместилось */
+@media (max-height: 700px) {
+  .card-mode-visible .card-note {
+    display: none;
+  }
+
+  .card-mode-visible .card-main--visible {
+    padding-top: 0;
+  }
+
+  .card-mode-visible .card-divider {
+    margin: 6px 0 6px;
+  }
+
+  .card-mode-visible .card-main--visible .card-example {
+    margin-top: 8px;
+  }
+
+  .card-mode-visible .card-main--visible .card-meta {
+    margin-top: 5px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .card-slot {
     animation: none;
-  }
-
-  .card-inner {
-    transition: none;
   }
 }

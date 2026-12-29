@@ -108,6 +108,36 @@ export function SettingsScreen({
           </div>
         </div>
 
+        <div className="set-row">
+          <div className="set-row-text">
+            <span className="set-name">Карточки</span>
+            <span className="set-desc">
+              С переводом — слово, перевод и пример видны сразу. Без перевода — сначала вспомни сам, потом открой
+              перевод нажатием.
+            </span>
+          </div>
+          <div className="seg" role="group" aria-label="Режим карточек">
+            <button
+              type="button"
+              className={`seg-btn${settings.cardMode === 'visible' ? ' is-active' : ''}`}
+              aria-pressed={settings.cardMode === 'visible'}
+              data-testid="settings-cardmode-visible"
+              onClick={() => onUpdateSettings({ cardMode: 'visible' })}
+            >
+              С переводом
+            </button>
+            <button
+              type="button"
+              className={`seg-btn${settings.cardMode === 'quiz' ? ' is-active' : ''}`}
+              aria-pressed={settings.cardMode === 'quiz'}
+              data-testid="settings-cardmode-quiz"
+              onClick={() => onUpdateSettings({ cardMode: 'quiz' })}
+            >
+              Без перевода
+            </button>
+          </div>
+        </div>
+
         <div className="set-row set-row--column">
           <div className="set-row-text">
             <span className="set-name">Мои темы</span>

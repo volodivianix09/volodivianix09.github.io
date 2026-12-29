@@ -60,6 +60,8 @@ export interface Topic {
 
 export type Direction = 'en-ru' | 'ru-en';
 export type SwipeDir = 'know' | 'learn';
+/** Режим карточки: visible — слово и перевод видны сразу; quiz — сначала только слово, перевод по нажатию. */
+export type CardMode = 'visible' | 'quiz';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type SessionMode = 'smart' | 'new' | 'review';
 
@@ -105,6 +107,8 @@ export interface Settings {
   onboardingDone: boolean;
   /** Выбранные темы; пустой массив — «все темы». */
   topics: TopicId[];
+  /** Как показывать карточку: сразу с переводом или сначала без перевода. */
+  cardMode: CardMode;
 }
 
 export interface ProgressData {

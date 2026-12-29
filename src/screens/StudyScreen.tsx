@@ -43,6 +43,7 @@ export function StudyScreen({
       <SessionView
         session={session}
         word={currentWord}
+        cardMode={progress.settings.cardMode}
         autoSpeak={progress.settings.autoSpeak}
         haptics={progress.settings.haptics}
         onSwipe={onSwipe}

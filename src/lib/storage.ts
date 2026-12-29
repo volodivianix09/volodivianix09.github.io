@@ -50,6 +50,7 @@ export function defaultSettings(): Settings {
     theme: 'system',
     onboardingDone: false,
     topics: [],
+    cardMode: 'visible',
   };
 }
 
@@ -111,6 +112,7 @@ function sanitizeSettings(raw: unknown): Settings {
     onboardingDone:
       typeof source.onboardingDone === 'boolean' ? source.onboardingDone : defaults.onboardingDone,
     topics: sanitizeTopics(source.topics),
+    cardMode: source.cardMode === 'quiz' ? 'quiz' : 'visible',
   };
 }
 
