@@ -4,7 +4,7 @@ import { TOPICS } from '../data/topics';
 import { ALL_TOPIC_IDS, TOPIC_STATS, WORDS_TOTAL, topicOfWordId } from '../data';
 import { activity, dayKey, overallStats } from '../lib/stats';
 import { levelForXp } from '../lib/level';
-import { achievementStatuses, type AchievementIcon } from '../lib/achievements';
+import { achievementStatuses, type AchievementIcon, type AchievementStatus } from '../lib/achievements';
 import { renderShareCard, shareOrDownloadPng, shareText } from '../lib/share-card';
 import { pluralDays, pluralWords } from '../lib/text';
 import {
@@ -38,6 +38,19 @@ const ACH_ICONS: Record<AchievementIcon, typeof IconSparkle> = {
 
 type ShareState = 'idle' | 'busy' | 'shared' | 'downloaded' | 'failed';
 
+function pluralForm(n: number, one: string, few: string, many: string): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+
+function metricLabel(a: AchievementStatus): string {
+  if (a.metric === 'accuracy') return `${Math.round(a.value * 100)}% из ${Math.round(a.target * 100)}%`;
+  return `${Math.round(a.value)} из ${Math.round(a.target)}`;
+}
+
 export function ProgressScreen({ progress }: ProgressScreenProps) {
   const now = Date.now();
   const overall = useMemo(() => overallStats(progress, now, WORDS_TOTAL), [progress, now]);
@@ -45,6 +58,7 @@ export function ProgressScreen({ progress }: ProgressScreenProps) {
   const days = useMemo(() => activity(progress.days, now, 14), [progress.days, now]);
   const achievements = useMemo(() => achievementStatuses(progress, overall, now), [progress, overall, now]);
   const [shareState, setShareState] = useState<ShareState>('idle');
+  const [showAllAch, setShowAllAch] = useState(false);
 
   // Прогресс по темам считается по префиксу id слова (`<topic>-NNN`), без загрузки всей базы.
   const topics = useMemo(() => {
@@ -73,25 +87,41 @@ export function ProgressScreen({ progress }: ProgressScreenProps) {
   const activeDays = week.filter((d) => d.reviewed > 0).length;
   const allDayStats = Object.values(progress.days).filter((d) => d && d.reviewed > 0);
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
+  // В свёрнутом виде показываем все открытые награды и две ближайшие цели.
+  const nextLocked = achievements.filter((a) => !a.unlocked);
+  const visibleAchievements = showAllAch
+    ? achievements
+    : [...achievements.filter((a) => a.unlocked), ...nextLocked.slice(0, 2)];
 
-  let forecast = 'Позанимайся ещё пару дней — и Lexi покажет, когда ты освоишь весь словарь.';
+  let forecast = 'Позанимайся ещё пару дней — и Lexi покажет твой темп и следующую цель.';
   if (overall.mastered >= 10 && allDayStats.length >= 2) {
     const pace = overall.mastered / allDayStats.length;
-    const daysLeft = pace > 0 ? Math.ceil((overall.totalWords - overall.mastered) / pace) : 0;
-    if (daysLeft > 0) {
-      const paceLabel = pace.toFixed(1).replace('.', ',');
-      let span: string;
-      if (daysLeft > 550) {
-        const years = Math.round(daysLeft / 365);
-        const yWord = years % 10 === 1 && years % 100 !== 11 ? 'год' : [2, 3, 4].includes(years % 10) && ![12, 13, 14].includes(years % 100) ? 'года' : 'лет';
-        span = `около ${years} ${yWord}`;
-      } else {
-        const months = Math.max(1, Math.round(daysLeft / 30));
-        span = `примерно ${months} ${months === 1 ? 'месяц' : months < 5 ? 'месяца' : 'месяцев'}`;
-      }
-      forecast = `При текущем темпе (${paceLabel} ${pluralWords(Math.round(pace * 10) / 10)} в день) весь словарь займёт ${span}.`;
-    } else {
+    if (overall.mastered >= overall.totalWords) {
       forecast = 'Весь словарь уже освоен. Невероятный результат!';
+    } else if (pace > 0) {
+      const milestones: { goal: number; label: string }[] = [
+        { goal: 50, label: '50 слов' },
+        { goal: 100, label: '100 слов' },
+        { goal: 500, label: '500 слов' },
+        { goal: 1000, label: '1 000 слов' },
+        { goal: 2500, label: '2 500 слов' },
+        { goal: overall.totalWords, label: 'весь словарь' },
+      ];
+      const next = milestones.find((m) => m.goal > overall.mastered) ?? milestones[milestones.length - 1];
+      const daysNeeded = Math.max(1, Math.ceil((next.goal - overall.mastered) / pace));
+      const paceLabel = pace.toFixed(1).replace('.', ',');
+      const paceWord = Number.isInteger(pace) && pace === 1 ? 'слово' : 'слова';
+      let span: string;
+      if (daysNeeded <= 60) {
+        span = `примерно ${daysNeeded} ${pluralDays(daysNeeded)}`;
+      } else if (daysNeeded <= 730) {
+        const months = Math.round(daysNeeded / 30);
+        span = `примерно ${months} ${pluralForm(months, 'месяц', 'месяца', 'месяцев')}`;
+      } else {
+        const years = Math.max(1, Math.round(daysNeeded / 365));
+        span = `примерно ${years} ${pluralForm(years, 'год', 'года', 'лет')}`;
+      }
+      forecast = `Темп: ${paceLabel} ${paceWord} в день. До отметки «${next.label}» — ${span}.`;
     }
   }
 
@@ -311,7 +341,7 @@ export function ProgressScreen({ progress }: ProgressScreenProps) {
           </span>
         </div>
         <ul className="ach-grid">
-          {achievements.map((a) => {
+          {visibleAchievements.map((a) => {
             const Icon = ACH_ICONS[a.icon] ?? IconSparkle;
             const pct = Math.round(a.ratio * 100);
             return (
@@ -327,6 +357,7 @@ export function ProgressScreen({ progress }: ProgressScreenProps) {
                 <span className="ach-text">
                   <b>{a.title}</b>
                   <span>{a.description}</span>
+                  {!a.unlocked && <span className="ach-metric num">{metricLabel(a)}</span>}
                 </span>
                 {!a.unlocked && (
                   <span className="ach-progress" aria-hidden="true">
@@ -338,6 +369,19 @@ export function ProgressScreen({ progress }: ProgressScreenProps) {
             );
           })}
         </ul>
+        {(nextLocked.length > 2 || showAllAch) && (
+          <div className="ach-more">
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => setShowAllAch((v) => !v)}
+              aria-expanded={showAllAch}
+              data-testid="ach-toggle"
+            >
+              {showAllAch ? 'Свернуть достижения' : `Показать все достижения · ${achievements.length}`}
+            </button>
+          </div>
+        )}
       </article>
 
       <article className="panel-card card-panel">

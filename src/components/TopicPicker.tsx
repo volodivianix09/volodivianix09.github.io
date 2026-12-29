@@ -4,6 +4,7 @@ import { TOPICS } from '../data/topics';
 import { TOPIC_STATS } from '../data';
 import { plural, pluralWords } from '../lib/text';
 import { IconCheck } from './Icons';
+import { ChipRow } from './ChipRow';
 
 interface TopicPickerProps {
   /** Пустой массив — выбраны все темы. */
@@ -48,7 +49,7 @@ export function TopicPicker({
   };
 
   return (
-    <div className={`chip-scroll topic-picker${wrap ? ' topic-picker--wrap' : ''}`} role="group" aria-label={ariaLabel}>
+    <ChipRow className={`topic-picker${wrap ? ' topic-picker--wrap' : ''}`} role="group" aria-label={ariaLabel}>
       {showAll && (
         <button
           type="button"
@@ -86,7 +87,7 @@ export function TopicPicker({
           </button>
         );
       })}
-    </div>
+    </ChipRow>
   );
 }
 

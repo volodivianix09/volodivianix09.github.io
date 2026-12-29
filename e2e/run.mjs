@@ -135,7 +135,16 @@ async function waitSecondCard(page, timeout = 6000) {
   );
 }
 
+async function openSetup(page) {
+  const toggle = page.getByTestId('setup-toggle');
+  if ((await toggle.count()) > 0 && (await toggle.isVisible())) {
+    const expanded = (await toggle.getAttribute('aria-expanded')) === 'true';
+    if (!expanded) await toggle.click();
+  }
+}
+
 async function chooseSize(page, size) {
+  await openSetup(page);
   const mobile = (await page.viewportSize()).width < 1024;
   if (mobile) {
     await page.locator('.setup-grid .seg[aria-label="Слов в подходе"] button', { hasText: String(size) }).click();
@@ -227,6 +236,7 @@ async function run() {
     await dialog.locator('.seg-btn', { hasText: '30 слов' }).click();
     await page.getByTestId('onboarding-start').click();
     await page.locator('.onboarding').waitFor({ state: 'detached' });
+    await openSetup(page);
     assert.equal(await page.getByTestId('dir-ru-en').getAttribute('aria-pressed'), 'true');
     assert.match(await page.locator('.hub-goal .ring').getAttribute('aria-label'), /0 из 30/);
     assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /2 темы\s*·\s*840\s*слов/);
@@ -247,6 +257,7 @@ async function run() {
 
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await page.locator('.onboarding').count(), 0);
+    await openSetup(page);
     assert.equal(await page.getByTestId('dir-ru-en').getAttribute('aria-pressed'), 'true');
     assert.match(await page.locator('.hub-goal .ring').getAttribute('aria-label'), /0 из 30/);
     assert.match(await page.locator('.hub-setup .setup-selected').innerText(), /2 темы\s*·\s*840\s*слов/);
@@ -549,9 +560,14 @@ async function run() {
   // ------------------------------------------------------------------
   await test('10. Словарь: поиск по EN/RU, раскрытие карточки, фильтр темы, пустой результат', async () => {
     const { context, page, errors } = await openPage();
-    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
-    await page.getByTestId('nav-dictionary').click();
+    await page.goto(BASE + '/?tab=dictionary', { waitUntil: 'networkidle' });
     await page.getByTestId('dict-list').waitFor({ state: 'visible' });
+    assert.equal(await page.getByTestId('nav-dictionary').getAttribute('aria-current'), 'page', 'ярлык /?tab=dictionary открывает словарь');
+    const shortcuts = await page.evaluate(async () => {
+      const res = await fetch('/manifest.webmanifest');
+      return (await res.json()).shortcuts?.length ?? 0;
+    });
+    assert.equal(shortcuts, 3, 'в манифесте три ярлыка');
     assert.equal(await page.locator('.dict-item').count(), 60, 'первая страница словаря — 60 слов');
     assert.match(await page.locator('.dict-meta').innerText(), /Все слова:\s*5\s*040/);
     assert.match(await page.getByRole('button', { name: /Показать ещё/ }).innerText(), /4980/);
@@ -1112,7 +1128,11 @@ async function run() {
       await page.getByTestId('start-session').click();
       await page.locator('[data-testid="exercise-stage"][data-format="typing"]').waitFor({ state: 'visible' });
       assert.ok((await page.locator('#exercise-title').innerText()).trim().length > 0);
-      await page.getByTestId('typing-submit').isDisabled();
+      // Фокус сразу в поле ввода: можно печатать без клика мышью (и на телефоне открывается клавиатура).
+      await page.keyboard.type('abc');
+      assert.equal(await page.getByTestId('typing-input').inputValue(), 'abc', 'ввод с клавиатуры попадает в поле без клика');
+      assert.equal(await page.getByTestId('typing-submit').isDisabled(), false);
+      await page.getByTestId('typing-input').fill('');
       assert.equal(await page.getByTestId('typing-submit').isDisabled(), true, 'пустой ответ отправить нельзя');
       await page.getByTestId('typing-input').fill('zzzzzzqqq');
       await page.getByTestId('typing-submit').click();
@@ -1135,6 +1155,9 @@ async function run() {
       await page.locator('[data-testid="exercise-stage"][data-format="listening"]').waitFor({ state: 'visible' });
       await page.getByTestId('listen-replay').waitFor({ state: 'visible' });
       assert.equal(await page.getByTestId('choice-option').count(), 4, 'в аудировании 4 варианта перевода');
+      assert.equal((await page.getByTestId('listen-hint').innerText()).trim(), 'Подсказка — транскрипция', 'до ответа транскрипция скрыта');
+      await page.getByTestId('listen-hint').click();
+      assert.match(await page.getByTestId('listen-hint').innerText(), /\//, 'подсказка открывает транскрипцию');
       await page.getByTestId('choice-option').nth(1).click();
       await page.waitForFunction(
         () => Boolean(document.querySelector('.exercise-continue') || document.querySelector('.exercise-result--good')),
@@ -1232,6 +1255,8 @@ async function run() {
     await page.locator('.progress-screen').waitFor({ state: 'visible' });
     await page.locator('.level-card').waitFor({ state: 'visible' });
     assert.match(await page.locator('.level-card').innerText(), /XP/);
+    assert.ok((await page.locator('.ach-card').count()) < 14, 'в свёрнутом виде каталог достижений компактный');
+    await page.getByTestId('ach-toggle').click();
     assert.equal(await page.locator('.ach-card').count(), 14, 'в каталоге 14 достижений');
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 15000 }),
@@ -1242,6 +1267,28 @@ async function run() {
     await download.saveAs(pngPath);
     assert.ok(readFileSync(pngPath).length > 20000, 'PNG-карточка прогресса не пустая');
     await page.locator('.share-status').waitFor({ state: 'visible' });
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  // ------------------------------------------------------------------
+  await test('23. Мобильный хаб 2.1: главное действие на первом экране, настройки подхода сворачиваются', async () => {
+    const { context, page, errors } = await openPage({ mobile: true, viewport: { width: 390, height: 844 } });
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    const start = page.getByTestId('start-session');
+    await start.waitFor({ state: 'visible' });
+    const box = await start.boundingBox();
+    assert.ok(box && box.y + box.height <= 844, 'кнопка «Начать подход» видна на первом экране без прокрутки');
+    const toggle = page.getByTestId('setup-toggle');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'настройки подхода по умолчанию свёрнуты');
+    assert.equal(await page.locator('.setup-fields').isVisible(), false);
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    await page.getByTestId('format-choice').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('.setup-fields').isVisible(), true, 'по нажатию настройки раскрываются');
+    await toggle.scrollIntoViewIfNeeded();
+    await toggle.click();
+    assert.equal(await page.locator('.setup-fields').isVisible(), false, 'повторное нажатие сворачивает настройки');
     assert.deepEqual(errors, []);
     await context.close();
   });

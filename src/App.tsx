@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
-import type { CardMode, Direction, ProgressData, SessionConfig, Settings, TopicId, Word } from './types';
+import type { CardMode, Direction, ProgressData, SessionConfig, SessionFormat, Settings, TopicId, Word } from './types';
 import { WORDS_TOTAL } from './data';
 import { overallStats } from './lib/stats';
 import { levelForXp } from './lib/level';
@@ -16,6 +16,7 @@ import {
   IconCards,
   IconChart,
   IconFlame,
+  IconInstall,
   IconSettings,
 } from './components/Icons';
 import { StudyScreen } from './screens/StudyScreen';
@@ -36,6 +37,17 @@ const TABS: { id: Tab; label: string; Icon: typeof IconCards }[] = [
 
 const DEFAULT_CONFIG: SessionConfig = { topic: 'all', level: 'all', size: 20, mode: 'smart' };
 
+/** Вкладка из адреса (используется ярлыками PWA: /?tab=dictionary). */
+function tabFromUrl(): Tab {
+  try {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t === 'dictionary' || t === 'progress' || t === 'settings' || t === 'study') return t;
+  } catch {
+    /* без URL */
+  }
+  return 'study';
+}
+
 export default function App() {
   const [progress, setProgressState] = useState<ProgressData>(() => loadProgress());
   const progressRef = useRef(progress);
@@ -48,7 +60,7 @@ export default function App() {
     [setProgress],
   );
 
-  const [tab, setTab] = useState<Tab>('study');
+  const [tab, setTab] = useState<Tab>(tabFromUrl);
   const [hubConfig, setHubConfig] = useState<SessionConfig>(DEFAULT_CONFIG);
   const [toast, setToast] = useState<{ id: number; text: string; tone: ToastTone } | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -178,8 +190,8 @@ export default function App() {
   }, [install, showToast]);
 
   const handleOnboarding = useCallback(
-    (direction: Direction, dailyGoal: number, topics: TopicId[], cardMode: CardMode) => {
-      updateSettings({ direction, dailyGoal, topics, cardMode, onboardingDone: true });
+    (direction: Direction, dailyGoal: number, topics: TopicId[], cardMode: CardMode, format: SessionFormat) => {
+      updateSettings({ direction, dailyGoal, topics, cardMode, sessionFormat: format, onboardingDone: true });
       showToast('Готово! Первый подход ждёт тебя.', 'good');
     },
     [showToast, updateSettings],
@@ -198,7 +210,13 @@ export default function App() {
     if (unlocked.length > 0) {
       setProgress(next);
       const names = unlocked.map((a) => a.title);
-      showToast(names.length === 1 ? `Достижение: ${names[0]}` : `Новые достижения: ${names.join(', ')}`, 'good');
+      const text =
+        names.length === 1
+          ? `Достижение: ${names[0]}`
+          : names.length === 2
+            ? `Новые достижения: ${names[0]} и ${names[1]}`
+            : `Открыто достижений: ${names.length} — первое «${names[0]}»`;
+      showToast(text, 'good');
     }
   }, [progress, setProgress, showToast]);
 
@@ -216,6 +234,14 @@ export default function App() {
   const selectTab = (next: Tab) => {
     setTab(next);
     window.scrollTo({ top: 0, behavior: 'auto' });
+    try {
+      const url = new URL(window.location.href);
+      if (next === 'study') url.searchParams.delete('tab');
+      else url.searchParams.set('tab', next);
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch {
+      /* история недоступна — просто переключаем вкладку */
+    }
   };
 
   return (
@@ -257,17 +283,24 @@ export default function App() {
           <div className="side-goal-text">
             <p className="side-goal-title">{overall.goalReached ? 'Цель выполнена' : 'Цель на сегодня'}</p>
             <p className="side-goal-sub num">
-              {overall.todayReviewed} из {overall.dailyGoal} свайпов
+              {overall.todayReviewed} из {overall.dailyGoal} слов за сегодня
             </p>
           </div>
         </div>
+
+        {installAvailable && !standalone && (
+          <button type="button" className="side-install" onClick={handleInstall}>
+            <IconInstall size={17} />
+            Установить приложение
+          </button>
+        )}
 
         <div className="side-foot">
           <span className={`side-streak${overall.streak > 0 ? ' is-hot' : ''}`}>
             <IconFlame size={15} />
             Серия: <b className="num">{overall.streak}</b> {pluralDays(overall.streak)}
           </span>
-          <span className="side-version">Lexi 2.0 · работает офлайн</span>
+          <span className="side-version">Lexi 2.1 · работает офлайн</span>
         </div>
       </aside>
 
@@ -361,6 +394,7 @@ export default function App() {
           initialGoal={progress.settings.dailyGoal}
           initialTopics={progress.settings.topics}
           initialCardMode={progress.settings.cardMode}
+          initialFormat={progress.settings.sessionFormat}
           onComplete={handleOnboarding}
         />
       )}

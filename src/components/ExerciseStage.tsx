@@ -45,6 +45,7 @@ export function ExerciseStage({
   const [picked, setPicked] = useState<number | null>(null);
   const [typed, setTyped] = useState('');
   const [typedState, setTypedState] = useState<'idle' | 'correct' | 'close' | 'wrong'>('idle');
+  const [showIpa, setShowIpa] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -94,7 +95,9 @@ export function ExerciseStage({
       const ok = optionIndex === question.correctIndex;
       playFeedback(ok ? 'correct' : 'wrong', sound);
       vibrate(ok ? 12 : [12, 40, 12], haptics);
-      commit(ok ? 'know' : 'learn', ok ? 650 : 1250);
+      // Верный ответ сразу засчитываем и двигаемся дальше; при ошибке пользователь
+      // сам читает правильный вариант и нажимает «Дальше» (или Enter).
+      if (ok) commit('know', 700);
     },
     [picked, question, sound, haptics, commit],
   );
@@ -177,9 +180,9 @@ export function ExerciseStage({
           <span className="exercise-top-right">
             <span className="card-level">{word.level}</span>
             <span className="exercise-kind">
-              {format === 'choice' && 'Выбор перевода'}
+              {format === 'choice' && 'Тест'}
               {format === 'typing' && 'Печать'}
-              {format === 'listening' && 'На слух'}
+              {format === 'listening' && 'Аудио'}
             </span>
           </span>
         </header>
@@ -197,6 +200,7 @@ export function ExerciseStage({
               <span className="listen-ripple" aria-hidden="true" />
               <span className="listen-ripple listen-ripple--2" aria-hidden="true" />
             </button>
+            <span className="listen-caption">Нажми, чтобы повторить</span>
             <p className="exercise-instruction">
               {showAnswer ? (
                 <>
@@ -209,11 +213,26 @@ export function ExerciseStage({
             {!hasSpeech() && (
               <p className="exercise-note">Голос браузера недоступен — произнеси слово вслух по транскрипции /{word.ipa}/.</p>
             )}
-            {hasSpeech() && !showAnswer && (
-              <button type="button" className="exercise-transcript" onClick={() => speak(word.en)}>
-                /{word.ipa}/
-              </button>
-            )}
+            {hasSpeech() && !showAnswer &&
+              (showIpa ? (
+                <button
+                  type="button"
+                  className="exercise-transcript"
+                  onClick={() => speak(word.en)}
+                  data-testid="listen-hint"
+                >
+                  /{word.ipa}/ · ещё раз
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="exercise-hint-btn"
+                  onClick={() => setShowIpa(true)}
+                  data-testid="listen-hint"
+                >
+                  Подсказка — транскрипция
+                </button>
+              ))}
           </div>
         ) : (
           <>

@@ -14,6 +14,8 @@ import {
 interface SummaryViewProps {
   summary: SummaryState;
   streak: number;
+  todayReviewed: number;
+  dailyGoal: number;
   onAgain: () => void;
   onRetryHard: () => void;
   onHome: () => void;
@@ -31,7 +33,7 @@ interface Aggregated {
 
 const CONFETTI_COLORS = ['#FFB454', '#FF6B81', '#6C5CFF', '#2ED3A6', '#4CC3FF', '#F368E0'];
 
-export function SummaryView({ summary, streak, onAgain, onRetryHard, onHome }: SummaryViewProps) {
+export function SummaryView({ summary, streak, todayReviewed, dailyGoal, onAgain, onRetryHard, onHome }: SummaryViewProps) {
   const { result } = summary;
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -120,6 +122,11 @@ export function SummaryView({ summary, streak, onAgain, onRetryHard, onHome }: S
                 ? `С первого раза знаешь ${known} из ${total} ${pluralWords(total)}. Ещё ${learned} ${pluralWords(learned)} — на очереди.`
                 : `Все ${total} ${pluralWords(total)} — с первого раза. Так держать!`}
             </p>
+            {dailyGoal > 0 && todayReviewed >= dailyGoal && (
+              <p className="summary-goal">
+                <IconSparkle size={14} /> Цель на сегодня выполнена: {todayReviewed} из {dailyGoal}
+              </p>
+            )}
           </div>
         </div>
 
@@ -139,7 +146,9 @@ export function SummaryView({ summary, streak, onAgain, onRetryHard, onHome }: S
         </div>
 
         <div className="summary-list-wrap">
-          <h2 className="summary-list-title">Слова подхода</h2>
+          <h2 className="summary-list-title">
+            Слова подхода <span className="summary-list-count num">{rows.length}</span>
+          </h2>
           <ul className="summary-list" data-testid="summary-list" tabIndex={0} aria-label="Слова подхода">
             {rows.map((row) => (
               <li key={row.word.id} className={`summary-row summary-row--${row.hard ? 'learn' : 'know'}`}>

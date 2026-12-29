@@ -73,6 +73,14 @@ async function shot(name, { width, height, theme = 'dark', steps, isMobile = fal
   await ctx.close();
 }
 
+async function openSetupIfNeeded(page) {
+  const toggle = page.getByTestId('setup-toggle');
+  if ((await toggle.count()) && (await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
+    await page.waitForTimeout(200);
+  }
+}
+
 const only = process.argv[3];
 const run = async (name, opts) => {
   if (only && !name.includes(only)) return;
@@ -150,6 +158,7 @@ await run('mobile-choice-dark', {
   theme: 'dark',
   isMobile: true,
   steps: async (page) => {
+    await openSetupIfNeeded(page);
     await page.getByTestId('format-choice').scrollIntoViewIfNeeded();
     await page.click('[data-testid="format-choice"]');
     await page.click('[data-testid="start-session"]');
@@ -162,6 +171,7 @@ await run('mobile-typing-dark', {
   theme: 'dark',
   isMobile: true,
   steps: async (page) => {
+    await openSetupIfNeeded(page);
     await page.getByTestId('format-typing').scrollIntoViewIfNeeded();
     await page.click('[data-testid="format-typing"]');
     await page.click('[data-testid="start-session"]');
@@ -174,6 +184,7 @@ await run('mobile-listening-dark', {
   theme: 'dark',
   isMobile: true,
   steps: async (page) => {
+    await openSetupIfNeeded(page);
     await page.getByTestId('format-listening').scrollIntoViewIfNeeded();
     await page.click('[data-testid="format-listening"]');
     await page.click('[data-testid="start-session"]');
@@ -282,6 +293,8 @@ await run('mobile-summary-dark', {
     });
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForTimeout(400);
+    const toggle = page.getByTestId('setup-toggle');
+    if ((await toggle.count()) && (await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
     await page.locator('.setup-grid .seg[aria-label="Слов в подходе"] button', { hasText: '10' }).click();
     await page.locator('[data-testid="start-session"]').scrollIntoViewIfNeeded();
     await page.click('[data-testid="start-session"]');

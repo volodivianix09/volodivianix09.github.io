@@ -3,66 +3,264 @@
    ============================================================ */
 
 /* ---------- Хаб: уровень, быстрые колоды, слово дня ---------- */
-@media (min-width: 1024px) {
-  .hub {
-    grid-template-columns: minmax(0, 1fr) minmax(350px, 420px);
-    grid-template-rows: auto 1fr;
-    align-items: start;
-    padding-top: 8px;
+/* Хаб 2.1: hero → обзор → CTA → настройки → быстрый старт → слово дня.
+   На десктопе — две колонки, на мобильном CTA виден на первом экране. */
+.hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 420px);
+  grid-template-areas:
+    'hero setup'
+    'overview setup'
+    'quick setup'
+    'wotd setup';
+  column-gap: clamp(24px, 4vw, 56px);
+  row-gap: 12px;
+  align-items: start;
+  min-height: 0;
+  padding-top: 4px;
+}
+
+.hub-hero {
+  grid-area: hero;
+  max-width: 580px;
+  min-width: 0;
+}
+
+.hub-overview {
+  grid-area: overview;
+  max-width: 580px;
+  min-width: 0;
+}
+
+.hub .hub-quick {
+  grid-area: quick;
+  max-width: 580px;
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.wotd.hub-wotd {
+  grid-area: wotd;
+  max-width: 580px;
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.hub-setup {
+  grid-area: setup;
+  align-self: start;
+  position: sticky;
+  top: 20px;
+  gap: 0;
+}
+
+.hub-hero .hub-lead {
+  margin-top: 12px;
+}
+
+.hub-overview .hub-level {
+  margin-top: 0;
+}
+
+.hub-overview .hub-goal {
+  margin-top: 10px;
+}
+
+.hub-overview .hub-stats {
+  margin-top: 10px;
+}
+
+.setup-head {
+  margin-bottom: 14px;
+}
+
+.hub-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.hub-cta .hub-start {
+  margin-top: 0;
+  padding: 0 46px 0 20px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.setup-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 15px;
+  border-top: 1px solid var(--border);
+}
+
+.setup-fields-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.setup-toggle {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .setup-toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 13px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    text-align: left;
+    transition:
+      border-color 0.18s ease,
+      background-color 0.18s ease;
   }
 
-  .hub-left {
-    grid-column: 1;
-    grid-row: 1;
-    max-width: 560px;
+  .setup-toggle:hover {
+    border-color: var(--border-strong);
   }
 
-  .hub-setup {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: start;
-    position: sticky;
-    top: 20px;
+  .setup-toggle-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 
-  .wotd {
-    grid-column: 1;
-    grid-row: 2;
-    max-width: 560px;
-    margin-top: 4px;
+  .setup-toggle-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.5px;
+    font-weight: 650;
+    color: var(--text);
   }
+
+  .setup-toggle-main svg {
+    color: var(--accent);
+  }
+
+  .setup-toggle-sub {
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: var(--text-3);
+  }
+
+  .setup-toggle-chev {
+    flex: none;
+    color: var(--text-3);
+    transition: transform 0.22s var(--ease-out);
+  }
+
+  .setup-toggle[aria-expanded='true'] .setup-toggle-chev {
+    transform: rotate(180deg);
+  }
+
+  .setup-fields {
+    display: none;
+  }
+
+  .setup-fields.is-open {
+    display: flex;
+    margin-top: 2px;
+  }
+}
+
+.hub-firsttip {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: var(--text-2);
+  background: var(--accent-soft);
+}
+
+.hub-firsttip svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
 }
 
 @media (max-width: 1023px) {
   .hub {
-    min-height: 0;
-    gap: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-top: 0;
   }
 
-  .hub-title {
-    font-size: clamp(30px, 8vw, 38px);
+  .hub-hero {
+    order: 1;
+    width: 100%;
+    max-width: none;
   }
 
-  .hub-lead {
-    margin-top: 10px;
-    font-size: 14px;
-    line-height: 1.5;
+  .hub-overview {
+    order: 2;
+    width: 100%;
+    max-width: none;
   }
 
-  .hub-level {
-    margin-top: 14px;
+  .hub-setup {
+    order: 3;
+    position: static;
+    width: 100%;
   }
 
-  .hub-goal {
-    margin-top: 10px;
+  .hub .hub-quick {
+    order: 4;
+    width: 100%;
+    max-width: none;
+    margin-top: 4px;
   }
 
-  .hub-quick {
-    margin-top: 18px;
-  }
-
-  .wotd {
+  .wotd.hub-wotd {
+    order: 5;
+    width: 100%;
+    max-width: none;
     margin-top: 0;
+  }
+
+  .hub-hero .hub-greet {
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+
+  .hub-hero .hub-title {
+    font-size: clamp(27px, 7.6vw, 34px);
+    line-height: 1.04;
+  }
+
+  .hub-hero .hub-lead {
+    margin-top: 8px;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  .hub-overview .hub-goal {
+    margin-top: 8px;
+    padding: 13px 15px 13px 13px;
+  }
+
+  .hub-overview .hub-stats {
+    margin-top: 8px;
+  }
+
+  .hub-cta {
+    margin-bottom: 14px;
   }
 }
 
@@ -638,8 +836,13 @@
 
 .onboarding-tip {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
+}
+
+.onboarding-field .format-seg .seg-btn {
+  padding: 0 4px;
+  font-size: 12px;
 }
 
 /* ---------- Новые форматы упражнений ---------- */
@@ -900,6 +1103,13 @@
   }
 }
 
+.listen-caption {
+  margin-top: -6px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--paper-ink-3);
+}
+
 .exercise-instruction {
   font-size: 14.5px;
   font-weight: 550;
@@ -1107,10 +1317,20 @@
 }
 
 /* ---------- Словарь 2.0 ---------- */
+.dict-controls .search-input {
+  font-size: 16px;
+}
+
 .dict-filter-row {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.dict-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .chip-scroll--plain {
@@ -1477,6 +1697,26 @@
   color: var(--text-3);
 }
 
+.ach-metric {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+
+.ach-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.ach-more .btn {
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 13px;
+  font-size: 13.5px;
+}
+
 .ach-progress {
   position: absolute;
   left: 0;
@@ -1593,7 +1833,9 @@
   }
 
   .dict-fav {
-    margin-right: 6px;
+    width: 42px;
+    height: 42px;
+    margin-right: 4px;
   }
 
   .hub-quick-row {
@@ -1660,4 +1902,271 @@
   .ach-progress span {
     transition: none;
   }
+}
+
+/* Цель дня на экране итогов */
+.summary-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--know);
+  background: var(--know-soft);
+}
+
+.summary-goal svg {
+  flex: none;
+}
+
+/* Экран ошибки (ErrorBoundary) */
+.crash {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.crash-card {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px 24px;
+  border-radius: 26px;
+}
+
+.crash-title {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.crash-text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.crash-btn {
+  height: 50px;
+  margin-top: 4px;
+  border-radius: 16px;
+}
+
+/* ---------- 2.1: комфорт чтения, тап-таргеты, подсказки ---------- */
+.summary-list-count {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+  background: var(--surface-3);
+}
+
+.exercise-hint-btn {
+  min-height: 34px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--paper-ink-2);
+  background: rgb(23 24 43 / 0.05);
+  border: 1px dashed var(--paper-line);
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.exercise-hint-btn:hover {
+  background: rgb(23 24 43 / 0.09);
+  color: var(--paper-ink);
+}
+
+.install-help {
+  margin-top: 12px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.install-help-title {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 680;
+  color: var(--text);
+}
+
+.install-help-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.install-help-list b {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.install-help-note {
+  margin-top: 8px;
+  color: var(--text-3);
+}
+
+@media (min-width: 1024px) {
+  .chip-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+    padding-bottom: 8px;
+    margin-bottom: -8px;
+  }
+
+  .chip-scroll::-webkit-scrollbar {
+    display: block;
+    height: 6px;
+  }
+
+  .chip-scroll::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+  }
+
+  .chip-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@media (max-width: 1023px) {
+  .seg-btn {
+    height: 40px;
+  }
+
+  .seg--stack .seg-btn {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .seg--compact .seg-btn,
+  .hub-setup .format-seg .seg-btn {
+    height: 40px;
+    font-size: 13px;
+  }
+
+  .onboarding-field .format-seg .seg-btn {
+    height: 40px;
+    font-size: 12.5px;
+  }
+
+  .filter-chip {
+    height: 38px;
+    padding: 0 13px;
+    font-size: 13px;
+  }
+
+  .filter-chip--level {
+    height: 36px;
+  }
+
+  .topic-chip {
+    height: 40px;
+    padding: 0 14px 0 12px;
+  }
+
+  .search-clear {
+    width: 36px;
+    height: 36px;
+    margin-right: -5px;
+  }
+
+  .switch::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+
+  .wotd-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .dict-fav {
+    width: 44px;
+    height: 44px;
+  }
+
+  .exercise-hint-btn {
+    min-height: 40px;
+    padding: 7px 15px;
+    font-size: 13px;
+  }
+
+  /* На телефоне список слов подхода показывается целиком — без вложенного скролла. */
+  .summary-list {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
+  }
+
+  .chart-val,
+  .chart-label {
+    font-size: 11px;
+  }
+
+  .chart-val {
+    height: 14px;
+    line-height: 14px;
+  }
+}
+
+.hub-level-xp {
+  font-size: 12px;
+}
+
+.quick-deck-text span {
+  font-size: 12.5px;
+}
+
+.ach-metric {
+  font-size: 11.5px;
+}
+
+.onboarding-tip {
+  font-size: 12.5px;
+}
+
+.side-install {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 40px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  transition:
+    background-color 0.18s ease,
+    transform 0.16s var(--ease-out);
+}
+
+.side-install:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }

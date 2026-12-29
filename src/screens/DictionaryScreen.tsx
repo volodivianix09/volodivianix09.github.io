@@ -3,6 +3,7 @@ import type { CardState, Level, ProgressData, TopicId, Word } from '../types';
 import { LEVELS, POS_RU, TOPIC_BY_ID, TOPICS } from '../data/topics';
 import { ALL_TOPIC_IDS, WORDS_TOTAL } from '../data';
 import { useWords } from '../hooks/useWords';
+import { ChipRow } from '../components/ChipRow';
 import { speak } from '../lib/speech';
 import { pluralWords } from '../lib/text';
 import {
@@ -97,6 +98,8 @@ export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScree
   const visible = filtered.slice(0, limit);
   const hasMore = filtered.length > visible.length;
   const isFiltered = deferredQuery.trim() !== '' || topic !== 'all' || status !== 'all' || level !== 'all';
+  const onlyFavoritesEmpty =
+    status === 'favorite' && deferredQuery.trim() === '' && topic === 'all' && level === 'all';
   const favoritesCount = progress.favorites.length;
 
   const resetFilters = () => {
@@ -126,7 +129,7 @@ export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScree
             ref={inputRef}
             type="search"
             className="search-input"
-            placeholder="Слово, перевод или форма: went, children…"
+            placeholder="Слово, перевод или форма (went…)"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoComplete="off"
@@ -150,7 +153,7 @@ export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScree
         </label>
 
         <div className="dict-filter-row">
-          <div className="chip-scroll chip-scroll--plain" role="group" aria-label="Фильтр по статусу">
+          <div className="dict-status-row" role="group" aria-label="Фильтр по статусу">
             {STATUS_FILTERS.map((s) => (
               <button
                 key={s.id}
@@ -166,7 +169,7 @@ export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScree
             ))}
           </div>
 
-          <div className="chip-scroll chip-scroll--plain" role="group" aria-label="Фильтр по уровню">
+          <ChipRow className="chip-scroll--plain" role="group" aria-label="Фильтр по уровню">
             <button
               type="button"
               className={`filter-chip filter-chip--level${level === 'all' ? ' is-active' : ''}`}
@@ -188,10 +191,10 @@ export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScree
                 {lv}
               </button>
             ))}
-          </div>
+          </ChipRow>
         </div>
 
-        <div className="chip-scroll" role="group" aria-label="Фильтр по темам">
+        <ChipRow role="group" aria-label="Фильтр по темам">
           <button
             type="button"
             className={`topic-chip${topic === 'all' ? ' is-active' : ''}`}
@@ -215,7 +218,7 @@ export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScree
               {t.ru}
             </button>
           ))}
-        </div>
+        </ChipRow>
       </div>
 
       <div className="dict-meta" aria-live="polite">
@@ -250,8 +253,8 @@ export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScree
           </span>
           <h2 className="empty-title">Ничего не нашлось</h2>
           <p className="empty-text">
-            {status === 'favorite' && !isFiltered
-              ? 'В избранном пока пусто. Нажми на закладку у слова — оно появится здесь и в быстрых тренировках.'
+            {onlyFavoritesEmpty
+              ? 'В избранном пока пусто. Нажми на звёздочку у слова — оно появится здесь и в быстрых тренировках.'
               : 'Попробуй изменить запрос или сбросить фильтры.'}
           </p>
           {isFiltered && (
@@ -309,7 +312,7 @@ export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScree
                     onClick={() => onToggleFavorite(w.id)}
                     data-testid={`dict-fav-${w.id}`}
                   >
-                    <IconStar size={17} />
+                    <IconStar size={17} fill={fav ? 'currentColor' : 'none'} />
                   </button>
                 </div>
 

@@ -718,14 +718,21 @@ export async function shareOrDownloadPng(
       }
       if (file && canShareFiles) {
         try {
-          // Если системный диалог шаринга не отвечает (некоторые браузеры без UI),
-          // не держим пользователя в ожидании — через паузу предлагаем скачивание.
-          const outcome = await Promise.race<ShareOutcome | 'timeout'>([
-            nav.share({ files: [file], title: 'Lexi', text: caption }).then(() => 'shared' as const),
-            new Promise<'timeout'>((resolve) => {
-              setTimeout(() => resolve('timeout'), 2500);
-            }),
-          ]);
+          // На телефоне системный лист «Поделиться» — штатный сценарий: ждём выбор пользователя.
+          // На десктопе, если диалог не отвечает (браузеры без UI), через паузу предлагаем скачивание.
+          const sharePromise = nav.share({ files: [file], title: 'Lexi', text: caption }).then(() => 'shared' as const);
+          const isTouch =
+            typeof window !== 'undefined' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(pointer: coarse)').matches;
+          const outcome = isTouch
+            ? await sharePromise
+            : await Promise.race<ShareOutcome | 'timeout'>([
+                sharePromise,
+                new Promise<'timeout'>((resolve) => {
+                  setTimeout(() => resolve('timeout'), 2500);
+                }),
+              ]);
           if (outcome === 'shared') return 'shared';
         } catch (error) {
           if (isAbortError(error)) return 'failed';

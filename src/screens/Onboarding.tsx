@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { CardMode, Direction, TopicId } from '../types';
+import type { CardMode, Direction, SessionFormat, TopicId } from '../types';
 import { Brand } from '../components/Brand';
 import { TopicPicker, selectedTopicsLabel } from '../components/TopicPicker';
 import {
@@ -16,11 +16,25 @@ interface OnboardingProps {
   initialGoal: number;
   initialTopics: TopicId[];
   initialCardMode: CardMode;
-  onComplete: (direction: Direction, dailyGoal: number, topics: TopicId[], cardMode: CardMode) => void;
+  initialFormat: SessionFormat;
+  onComplete: (
+    direction: Direction,
+    dailyGoal: number,
+    topics: TopicId[],
+    cardMode: CardMode,
+    format: SessionFormat,
+  ) => void;
 }
 
 const GOALS = [10, 20, 30, 50] as const;
 const TOTAL_STEPS = 3;
+const FORMATS: { id: SessionFormat; label: string; hint: string }[] = [
+  { id: 'cards', label: 'Карточки', hint: 'Свайпы: вправо — знаю, влево — повторить. Можно показывать перевод сразу или скрыть его до нажатия.' },
+  { id: 'choice', label: 'Тест', hint: 'Четыре варианта перевода — быстрая проверка понимания.' },
+  { id: 'typing', label: 'Печать', hint: 'Напиши перевод по памяти — сильнее всего закрепляет слова.' },
+  { id: 'listening', label: 'Аудио', hint: 'Услышь слово и выбери перевод — тренировка понимания на слух.' },
+  { id: 'mixed', label: 'Микс', hint: 'Карточки, тест, печать и аудио чередуются внутри подхода.' },
+];
 
 const SAMPLES: { en: string; ru: string; ipa: string; hue: number }[] = [
   { en: 'wanderlust', ru: 'жажда странствий', ipa: 'ˈwɒndəlʌst', hue: 150 },
@@ -33,6 +47,7 @@ export function Onboarding({
   initialGoal,
   initialTopics,
   initialCardMode,
+  initialFormat,
   onComplete,
 }: OnboardingProps) {
   const [step, setStep] = useState(0);
@@ -40,6 +55,9 @@ export function Onboarding({
   const [goal, setGoal] = useState<number>(GOALS.includes(initialGoal as (typeof GOALS)[number]) ? initialGoal : 20);
   const [topics, setTopics] = useState<TopicId[]>(initialTopics);
   const [cardMode, setCardMode] = useState<CardMode>(initialCardMode);
+  const [format, setFormat] = useState<SessionFormat>(initialFormat);
+  const showCardMode = format === 'cards' || format === 'mixed';
+  const formatHint = FORMATS.find((f) => f.id === format)?.hint ?? '';
   const cardRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
@@ -89,7 +107,7 @@ export function Onboarding({
 
   const goNext = () => setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1));
   const goBack = () => setStep((s) => Math.max(0, s - 1));
-  const finish = () => onComplete(direction, goal, topics, cardMode);
+  const finish = () => onComplete(direction, goal, topics, cardMode, format);
 
   return (
     <div className="onboarding" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
@@ -261,32 +279,55 @@ export function Onboarding({
               </div>
 
               <div className="onboarding-field">
-                <span className="onboarding-label" id="ob-cardmode">
-                  Карточки
+                <span className="onboarding-label" id="ob-format">
+                  Как проверять слова?
                 </span>
-                <div className="seg seg--wide seg--stack" role="group" aria-labelledby="ob-cardmode">
-                  <button
-                    type="button"
-                    className={`seg-btn${cardMode === 'visible' ? ' is-active' : ''}`}
-                    aria-pressed={cardMode === 'visible'}
-                    data-testid="onboarding-cardmode-visible"
-                    onClick={() => setCardMode('visible')}
-                  >
-                    <span>С переводом сразу</span>
-                    <span className="seg-sub">слово, перевод и пример</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg-btn${cardMode === 'quiz' ? ' is-active' : ''}`}
-                    aria-pressed={cardMode === 'quiz'}
-                    data-testid="onboarding-cardmode-quiz"
-                    onClick={() => setCardMode('quiz')}
-                  >
-                    <span>Без перевода</span>
-                    <span className="seg-sub">сначала вспомни</span>
-                  </button>
+                <div className="seg seg--wide seg--compact format-seg" role="group" aria-labelledby="ob-format">
+                  {FORMATS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`seg-btn${format === f.id ? ' is-active' : ''}`}
+                      aria-pressed={format === f.id}
+                      data-testid={`onboarding-format-${f.id}`}
+                      onClick={() => setFormat(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
                 </div>
+                <p className="onboarding-tip">{formatHint}</p>
               </div>
+
+              {showCardMode && (
+                <div className="onboarding-field">
+                  <span className="onboarding-label" id="ob-cardmode">
+                    Карточки
+                  </span>
+                  <div className="seg seg--wide seg--stack" role="group" aria-labelledby="ob-cardmode">
+                    <button
+                      type="button"
+                      className={`seg-btn${cardMode === 'visible' ? ' is-active' : ''}`}
+                      aria-pressed={cardMode === 'visible'}
+                      data-testid="onboarding-cardmode-visible"
+                      onClick={() => setCardMode('visible')}
+                    >
+                      <span>С переводом сразу</span>
+                      <span className="seg-sub">слово, перевод и пример</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn${cardMode === 'quiz' ? ' is-active' : ''}`}
+                      aria-pressed={cardMode === 'quiz'}
+                      data-testid="onboarding-cardmode-quiz"
+                      onClick={() => setCardMode('quiz')}
+                    >
+                      <span>Без перевода</span>
+                      <span className="seg-sub">сначала вспомни</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="onboarding-field">
                 <span className="onboarding-label" id="ob-goal">

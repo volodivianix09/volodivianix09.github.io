@@ -62,6 +62,8 @@ export function SettingsScreen({
   standalone,
 }: SettingsScreenProps) {
   const { settings } = progress;
+  const showCardMode = settings.sessionFormat === 'cards' || settings.sessionFormat === 'mixed';
+  const [installHelp, setInstallHelp] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const resetBtnRef = useRef<HTMLButtonElement>(null);
@@ -116,35 +118,37 @@ export function SettingsScreen({
           </div>
         </div>
 
-        <div className="set-row">
-          <div className="set-row-text">
-            <span className="set-name">Карточки</span>
-            <span className="set-desc">
-              С переводом — слово, перевод и пример видны сразу. Без перевода — сначала вспомни сам, потом открой
-              перевод нажатием.
-            </span>
+        {showCardMode && (
+          <div className="set-row">
+            <div className="set-row-text">
+              <span className="set-name">Показ перевода</span>
+              <span className="set-desc">
+                С переводом — слово, перевод и пример видны сразу. Без перевода — сначала вспомни сам, потом открой
+                перевод нажатием.
+              </span>
+            </div>
+            <div className="seg" role="group" aria-label="Режим карточек">
+              <button
+                type="button"
+                className={`seg-btn${settings.cardMode === 'visible' ? ' is-active' : ''}`}
+                aria-pressed={settings.cardMode === 'visible'}
+                data-testid="settings-cardmode-visible"
+                onClick={() => onUpdateSettings({ cardMode: 'visible' })}
+              >
+                С переводом
+              </button>
+              <button
+                type="button"
+                className={`seg-btn${settings.cardMode === 'quiz' ? ' is-active' : ''}`}
+                aria-pressed={settings.cardMode === 'quiz'}
+                data-testid="settings-cardmode-quiz"
+                onClick={() => onUpdateSettings({ cardMode: 'quiz' })}
+              >
+                Без перевода
+              </button>
+            </div>
           </div>
-          <div className="seg" role="group" aria-label="Режим карточек">
-            <button
-              type="button"
-              className={`seg-btn${settings.cardMode === 'visible' ? ' is-active' : ''}`}
-              aria-pressed={settings.cardMode === 'visible'}
-              data-testid="settings-cardmode-visible"
-              onClick={() => onUpdateSettings({ cardMode: 'visible' })}
-            >
-              С переводом
-            </button>
-            <button
-              type="button"
-              className={`seg-btn${settings.cardMode === 'quiz' ? ' is-active' : ''}`}
-              aria-pressed={settings.cardMode === 'quiz'}
-              data-testid="settings-cardmode-quiz"
-              onClick={() => onUpdateSettings({ cardMode: 'quiz' })}
-            >
-              Без перевода
-            </button>
-          </div>
-        </div>
+        )}
 
         <div className="set-row set-row--column">
           <div className="set-row-text">
@@ -184,11 +188,14 @@ export function SettingsScreen({
             ariaLabel="Мои темы"
           />
         </div>
+      </article>
 
+      <article className="panel-card card-panel set-card">
+        <h2 className="panel-title">Цель и отклик</h2>
         <div className="set-row">
           <div className="set-row-text">
             <span className="set-name">Дневная цель</span>
-            <span className="set-desc">Сколько свайпов делать за день</span>
+            <span className="set-desc">Сколько слов разбирать за день</span>
           </div>
           <div className="seg" role="group" aria-label="Дневная цель">
             {GOALS.map((g) => (
@@ -224,6 +231,7 @@ export function SettingsScreen({
           </div>
           <Toggle checked={settings.haptics} onChange={(v) => onUpdateSettings({ haptics: v })} label="Вибрация" />
         </div>
+
         <div className="set-row">
           <div className="set-row-text">
             <span className="set-name">Звуковые сигналы</span>
@@ -270,19 +278,43 @@ export function SettingsScreen({
                   : 'В меню браузера выбери «Установить приложение» или «На экран „Домой“» — Lexi работает офлайн.'}
             </span>
           </div>
-          {!standalone && (
-            <button
-              type="button"
-              className="btn btn-soft"
-              onClick={onInstall}
-              disabled={!installAvailable}
-              title={installAvailable ? undefined : 'Браузер предложит установку сам, когда будет готов'}
-            >
-              <IconInstall size={19} />
-              Установить
-            </button>
-          )}
+          {!standalone &&
+            (installAvailable ? (
+              <button type="button" className="btn btn-soft" onClick={onInstall}>
+                <IconInstall size={19} />
+                Установить
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => setInstallHelp((v) => !v)}
+                aria-expanded={installHelp}
+                aria-controls="install-help"
+                data-testid="install-help-toggle"
+              >
+                <IconInstall size={19} />
+                Как установить
+              </button>
+            ))}
         </div>
+        {!standalone && !installAvailable && installHelp && (
+          <div className="install-help" id="install-help">
+            <p className="install-help-title">Три шага — и Lexi на домашнем экране</p>
+            <ul className="install-help-list">
+              <li>
+                <b>iPhone и iPad (Safari).</b> Нажми «Поделиться» <span aria-hidden="true">⎋</span> → «На экран „Домой“» → «Добавить».
+              </li>
+              <li>
+                <b>Android (Chrome).</b> Открой меню ⋮ → «Установить приложение» или «Добавить на главный экран».
+              </li>
+              <li>
+                <b>Компьютер (Chrome, Edge).</b> Нажми значок установки в адресной строке или меню → «Установить Lexi».
+              </li>
+            </ul>
+            <p className="install-help-note">После установки Lexi открывается в отдельном окне и работает без интернета.</p>
+          </div>
+        )}
       </article>
 
       <article className="panel-card card-panel set-card">
@@ -385,11 +417,15 @@ export function SettingsScreen({
             <b>Четыре формата тренировки</b>
             <p>Карточки для узнавания, тест для быстрой проверки, печать для активного припоминания и аудирование для понимания на слух.</p>
           </div>
+          <div className="about-item">
+            <b>Горячие клавиши</b>
+            <p>На компьютере: ← / → — повторить / знаю, Пробел — перевернуть карточку, 1–4 — выбрать вариант, Z — вернуть, Esc — выйти.</p>
+          </div>
         </div>
       </article>
 
       <p className="settings-foot">
-        Lexi 2.0 · Слова, которые остаются. Прогресс хранится только в этом браузере. Примеры предложений: Tatoeba
+        Lexi 2.1 · Слова, которые остаются. Прогресс хранится только в этом браузере. Примеры предложений: Tatoeba
         (CC BY 2.0 FR).
       </p>
     </section>

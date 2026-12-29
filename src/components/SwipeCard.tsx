@@ -11,7 +11,7 @@ import {
 import type { CardMode, Direction, SwipeDir, Word } from '../types';
 import { POS_RU, TOPIC_BY_ID } from '../data/topics';
 import { speak } from '../lib/speech';
-import { IconBulb, IconFlip, IconSpeaker, IconSpeakerOff } from './Icons';
+import { IconBulb, IconFlip, IconSpeaker } from './Icons';
 
 export interface SwipeCardApi {
   swipe(dir: SwipeDir): void;
@@ -362,7 +362,7 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
       onPointerDown={stopPointer}
       onClick={onSpeakClick}
     >
-      {autoSpeak ? <IconSpeaker size={19} /> : <IconSpeakerOff size={19} />}
+      <IconSpeaker size={19} />
     </button>
   );
 

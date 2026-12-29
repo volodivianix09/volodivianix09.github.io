@@ -105,7 +105,11 @@ export function SessionView({
 
   // Переводим фокус на заголовок подхода при старте (и после отмены, когда карточка меняется).
   useEffect(() => {
+    // В режиме «Печать» фокус сразу уходит в поле ввода (см. ExerciseStage),
+    // поэтому заголовок его не перехватывает.
+    if (activeFormat === 'typing') return;
     titleRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

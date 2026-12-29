@@ -1,6 +1,6 @@
 import type { Direction, ProgressData, SessionConfig, Settings, SwipeDir, Word } from '../types';
 import type { ActiveSession, SummaryState } from '../hooks/useStudySession';
-import { currentStreak } from '../lib/stats';
+import { currentStreak, dayKey } from '../lib/stats';
 import { StudyHub } from './StudyHub';
 import { SessionView } from './SessionView';
 import { SummaryView } from './SummaryView';
@@ -64,6 +64,8 @@ export function StudyScreen({
       <SummaryView
         summary={summary}
         streak={currentStreak(progress.days, Date.now())}
+        todayReviewed={progress.days[dayKey(Date.now())]?.reviewed ?? 0}
+        dailyGoal={progress.settings.dailyGoal}
         onAgain={() => {
           onAgain();
         }}

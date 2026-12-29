@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import type { Level, ProgressData, SessionConfig, SessionFormat, SessionMode, Settings, TopicId, Word } from '../types';
 import { LEVELS, TOPIC_BY_ID } from '../data/topics';
 import { WORDS_TOTAL } from '../data';
@@ -13,11 +13,12 @@ import { TopicPicker, selectedTopicsLabel } from '../components/TopicPicker';
 import {
   IconArrowRight,
   IconBolt,
-  IconBook,
   IconCards,
+  IconChevronDown,
   IconClock,
   IconFlame,
   IconRepeat,
+  IconSettings,
   IconSpeaker,
   IconSparkle,
   IconStar,
@@ -36,10 +37,10 @@ interface StudyHubProps {
 
 const SIZES = [10, 20, 30] as const;
 
-const MODES: { id: SessionMode; label: string }[] = [
-  { id: 'smart', label: 'Умный' },
-  { id: 'new', label: 'Новые' },
-  { id: 'review', label: 'Повторение' },
+const MODES: { id: SessionMode; label: string; hint: string }[] = [
+  { id: 'smart', label: 'Умный', hint: 'Сначала слова к повторению, затем новые' },
+  { id: 'new', label: 'Новые', hint: 'Только новые слова' },
+  { id: 'review', label: 'Повторение', hint: 'Только изученные слова к повторению' },
 ];
 
 const FORMATS: { id: SessionFormat; label: string; hint: string }[] = [
@@ -68,6 +69,7 @@ export function StudyHub({
   onStartIds,
   onToggleFavorite,
 }: StudyHubProps) {
+  const [setupOpen, setSetupOpen] = useState(false);
   const now = Date.now();
   const overall = useMemo(() => overallStats(progress, now, WORDS_TOTAL), [progress, now]);
   const level = useMemo(() => levelForXp(overall.xp), [overall.xp]);
@@ -134,7 +136,7 @@ export function StudyHub({
         hint: `${favorites.length} ${pluralWords(favorites.length)} в подборке`,
         ids: favorites.slice(0, 50).map((w) => w.id),
         tone: 'var(--sun)',
-        icon: IconBook,
+        icon: IconStar,
       });
     }
     return decks;
@@ -156,6 +158,8 @@ export function StudyHub({
   const minutes = preview ? Math.max(1, Math.round(preview * 0.22)) : 1;
   const direction = progress.settings.direction;
   const activeFormat = FORMATS.find((f) => f.id === format) ?? FORMATS[0];
+  const showCardMode = format === 'cards' || format === 'mixed';
+  const isFirstRun = overall.reviewed === 0 && !progress.settings.firstLessonDone;
 
   let emptyReason = '';
   if (preview === 0) {
@@ -175,22 +179,22 @@ export function StudyHub({
   const startLabel = loading
     ? 'Загружаем слова…'
     : preview && preview > 0
-      ? `Начать подход · ${preview} ${pluralWords(preview)}`
+      ? `${isFirstRun ? 'Первый подход' : 'Начать подход'} · ${preview} ${pluralWords(preview)}`
       : 'Нет слов для подхода';
-  const StartIcon = format === 'cards' ? IconCards : format === 'typing' ? IconBolt : format === 'listening' ? IconSpeaker : IconTarget;
+  const StartIcon =
+    format === 'cards' ? IconCards : format === 'typing' ? IconBolt : format === 'listening' ? IconSpeaker : IconTarget;
 
   return (
     <section className="hub screen-enter" aria-labelledby="hub-title">
-      <div className="hub-left">
+      <div className="hub-hero">
         <p className="hub-greet">{greet}!</p>
         <h1 id="hub-title" className="hub-title">
           Слова, которые остаются<span className="hub-title-dot">.</span>
         </h1>
-        <p className="hub-lead">
-          Короткий подход — и слова переходят из «узнаю» в «знаю». Lexi возвращает каждое ровно тогда, когда оно
-          начинает забываться.
-        </p>
+        <p className="hub-lead">Короткий подход — и слова переходят из «узнаю» в «знаю».</p>
+      </div>
 
+      <div className="hub-overview">
         <div className="hub-level" aria-label={`Уровень ${level.number}: ${level.title}, ${overall.xp} XP`}>
           <span className="hub-level-badge num">{level.number}</span>
           <div className="hub-level-text">
@@ -247,37 +251,6 @@ export function StudyHub({
             <span className="hub-stat-label">новых слов</span>
           </div>
         </div>
-
-        {quickDecks.length > 0 && (
-          <div className="hub-quick" role="group" aria-label="Быстрые тренировки">
-            <h2 className="hub-section-title">Быстрый старт</h2>
-            <div className="hub-quick-row">
-              {quickDecks.map((deck) => {
-                const Icon = deck.icon;
-                return (
-                  <button
-                    key={deck.id}
-                    type="button"
-                    className="quick-deck"
-                    style={{ '--tone': deck.tone } as CSSProperties}
-                    onClick={() => onStartIds(deck.ids, { ...config, mode: 'smart' }, pool ?? [])}
-                    data-testid={`quick-${deck.id}`}
-                  >
-                    <span className="quick-deck-icon">
-                      <Icon size={18} />
-                    </span>
-                    <span className="quick-deck-text">
-                      <b>{deck.label}</b>
-                      <span>{deck.hint}</span>
-                    </span>
-                    <IconArrowRight size={17} className="quick-deck-arrow" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
       </div>
 
       <div className="hub-setup card-panel" id="hub-setup">
@@ -288,223 +261,291 @@ export function StudyHub({
           </span>
         </div>
 
-        <div className="setup-field">
-          <span className="setup-label" id="lbl-format">
-            Формат
-          </span>
-          <div className="seg seg--wide seg--compact format-seg" role="group" aria-labelledby="lbl-format">
-            {FORMATS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className={`seg-btn${format === f.id ? ' is-active' : ''}`}
-                aria-pressed={format === f.id}
-                data-testid={`format-${f.id}`}
-                onClick={() => onUpdateSettings({ sessionFormat: f.id })}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <p className="setup-hint">{activeFormat.hint}</p>
-        </div>
-
-        {format === 'cards' && (
-          <div className="setup-field setup-field--tight">
-            <span className="setup-label" id="lbl-cardmode">
-              Карточки
-            </span>
-            <div className="seg seg--wide" role="group" aria-labelledby="lbl-cardmode">
-              <button
-                type="button"
-                className={`seg-btn${progress.settings.cardMode === 'visible' ? ' is-active' : ''}`}
-                aria-pressed={progress.settings.cardMode === 'visible'}
-                data-testid="cardmode-visible"
-                onClick={() => onUpdateSettings({ cardMode: 'visible' })}
-              >
-                С переводом
-              </button>
-              <button
-                type="button"
-                className={`seg-btn${progress.settings.cardMode === 'quiz' ? ' is-active' : ''}`}
-                aria-pressed={progress.settings.cardMode === 'quiz'}
-                data-testid="cardmode-quiz"
-                onClick={() => onUpdateSettings({ cardMode: 'quiz' })}
-              >
-                Без перевода
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="setup-field">
-          <span className="setup-label" id="lbl-direction">
-            Направление
-          </span>
-          <div className="seg seg--wide seg--stack" role="group" aria-labelledby="lbl-direction">
-            <button
-              type="button"
-              className={`seg-btn${direction === 'en-ru' ? ' is-active' : ''}`}
-              aria-pressed={direction === 'en-ru'}
-              data-testid="dir-en-ru"
-              onClick={() => onUpdateSettings({ direction: 'en-ru' })}
-            >
-              <span>EN → RU</span>
-              <span className="seg-sub">вижу английский</span>
-            </button>
-            <button
-              type="button"
-              className={`seg-btn${direction === 'ru-en' ? ' is-active' : ''}`}
-              aria-pressed={direction === 'ru-en'}
-              data-testid="dir-ru-en"
-              onClick={() => onUpdateSettings({ direction: 'ru-en' })}
-            >
-              <span>RU → EN</span>
-              <span className="seg-sub">вижу русский</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="setup-field">
-          <div className="setup-label-row">
-            <span className="setup-label">Темы</span>
-            <span className="setup-selected">{selectedTopicsLabel(selectedTopics)}</span>
-          </div>
-          <TopicPicker selected={selectedTopics} onChange={setTopics} showCounts ariaLabel="Темы для подхода" />
-        </div>
-
-        <div className="setup-field">
-          <span className="setup-label">Уровень</span>
-          <div className="seg seg--wide seg--compact" role="group" aria-label="Уровень">
-            <button
-              type="button"
-              className={`seg-btn${config.level === 'all' ? ' is-active' : ''}`}
-              aria-pressed={config.level === 'all'}
-              onClick={() => setLevel('all')}
-            >
-              Все
-            </button>
-            {LEVELS.map((lv) => (
-              <button
-                key={lv}
-                type="button"
-                className={`seg-btn${config.level === lv ? ' is-active' : ''}`}
-                aria-pressed={config.level === lv}
-                onClick={() => setLevel(lv)}
-              >
-                {lv}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="setup-grid">
-          <div className="setup-field">
-            <span className="setup-label">Слов в подходе</span>
-            <div className="seg seg--compact" role="group" aria-label="Слов в подходе">
-              {SIZES.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={`seg-btn${config.size === n ? ' is-active' : ''}`}
-                  aria-pressed={config.size === n}
-                  onClick={() => onConfigChange({ size: n })}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="setup-field">
-            <span className="setup-label">Что тренируем</span>
-            <div className="seg seg--compact" role="group" aria-label="Режим подхода">
-              {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`seg-btn${config.mode === m.id ? ' is-active' : ''}`}
-                  aria-pressed={config.mode === m.id}
-                  onClick={() => onConfigChange({ mode: m.id })}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="hub-cta">
+          <button
+            type="button"
+            className="btn btn-primary hub-start"
+            disabled={startDisabled}
+            onClick={() => {
+              if (pool && preview && preview > 0) onStart(pool);
+            }}
+            data-testid="start-session"
+            aria-busy={loading}
+          >
+            <StartIcon size={20} />
+            <span>{startLabel}</span>
+            {!startDisabled && <IconArrowRight size={19} className="hub-start-arrow" />}
+          </button>
+          {emptyReason ? (
+            <p className="setup-empty">{emptyReason}</p>
+          ) : isFirstRun && preview && preview > 0 ? (
+            <p className="hub-firsttip">
+              <IconSparkle size={14} />
+              <span>
+                Вправо — «знаю», влево — «повторить». Ошибки не страшны: Lexi вернёт слово в этом же подходе.
+              </span>
+            </p>
+          ) : counts && counts.due > 0 && config.mode === 'smart' ? (
+            <p className="setup-footnote">
+              В подборке {counts.due} {pluralWords(counts.due)} к повторению и {counts.fresh} новых.
+            </p>
+          ) : (
+            <p className="setup-footnote">
+              {activeFormat.label} · {direction === 'en-ru' ? 'EN → RU' : 'RU → EN'} · {config.size} слов
+            </p>
+          )}
         </div>
 
         <button
           type="button"
-          className="btn btn-primary hub-start"
-          disabled={startDisabled}
-          onClick={() => {
-            if (pool && preview && preview > 0) onStart(pool);
-          }}
-          data-testid="start-session"
-          aria-busy={loading}
+          className="setup-toggle"
+          aria-expanded={setupOpen}
+          aria-controls="setup-fields"
+          onClick={() => setSetupOpen((v) => !v)}
+          data-testid="setup-toggle"
         >
-          <StartIcon size={20} />
-          <span>{startLabel}</span>
-          {!startDisabled && <IconArrowRight size={19} className="hub-start-arrow" />}
+          <span className="setup-toggle-text">
+            <span className="setup-toggle-main">
+              <IconSettings size={16} />
+              Настроить подход
+            </span>
+            <span className="setup-toggle-sub">
+              {activeFormat.label} · {direction === 'en-ru' ? 'EN → RU' : 'RU → EN'} · {config.level === 'all' ? 'все уровни' : config.level} · {config.size} слов
+            </span>
+          </span>
+          <IconChevronDown size={17} className="setup-toggle-chev" />
         </button>
-        {emptyReason && <p className="setup-empty">{emptyReason}</p>}
-        {!emptyReason && counts && counts.due > 0 && config.mode === 'smart' && (
-          <p className="setup-footnote">
-            В подборке {counts.due} {pluralWords(counts.due)} к повторению и {counts.fresh} новых.
-          </p>
-        )}
+
+        <div id="setup-fields" className={`setup-fields${setupOpen ? ' is-open' : ''}`}>
+          <p className="setup-fields-title">Настройки подхода</p>
+
+          <div className="setup-field">
+            <span className="setup-label" id="lbl-format">
+              Формат
+            </span>
+            <div className="seg seg--wide seg--compact format-seg" role="group" aria-labelledby="lbl-format">
+              {FORMATS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`seg-btn${format === f.id ? ' is-active' : ''}`}
+                  aria-pressed={format === f.id}
+                  data-testid={`format-${f.id}`}
+                  onClick={() => onUpdateSettings({ sessionFormat: f.id })}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <p className="setup-hint">{activeFormat.hint}</p>
+          </div>
+
+          {showCardMode && (
+            <div className="setup-field">
+              <span className="setup-label" id="lbl-cardmode">
+                Показ перевода
+              </span>
+              <div className="seg seg--wide" role="group" aria-labelledby="lbl-cardmode">
+                <button
+                  type="button"
+                  className={`seg-btn${progress.settings.cardMode === 'visible' ? ' is-active' : ''}`}
+                  aria-pressed={progress.settings.cardMode === 'visible'}
+                  data-testid="cardmode-visible"
+                  onClick={() => onUpdateSettings({ cardMode: 'visible' })}
+                >
+                  С переводом
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn${progress.settings.cardMode === 'quiz' ? ' is-active' : ''}`}
+                  aria-pressed={progress.settings.cardMode === 'quiz'}
+                  data-testid="cardmode-quiz"
+                  onClick={() => onUpdateSettings({ cardMode: 'quiz' })}
+                >
+                  Без перевода
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="setup-field">
+            <span className="setup-label" id="lbl-direction">
+              Направление
+            </span>
+            <div className="seg seg--wide seg--stack" role="group" aria-labelledby="lbl-direction">
+              <button
+                type="button"
+                className={`seg-btn${direction === 'en-ru' ? ' is-active' : ''}`}
+                aria-pressed={direction === 'en-ru'}
+                data-testid="dir-en-ru"
+                onClick={() => onUpdateSettings({ direction: 'en-ru' })}
+              >
+                <span>EN → RU</span>
+                <span className="seg-sub">вижу английский</span>
+              </button>
+              <button
+                type="button"
+                className={`seg-btn${direction === 'ru-en' ? ' is-active' : ''}`}
+                aria-pressed={direction === 'ru-en'}
+                data-testid="dir-ru-en"
+                onClick={() => onUpdateSettings({ direction: 'ru-en' })}
+              >
+                <span>RU → EN</span>
+                <span className="seg-sub">вижу русский</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="setup-field">
+            <div className="setup-label-row">
+              <span className="setup-label">Темы</span>
+              <span className="setup-selected">{selectedTopicsLabel(selectedTopics)}</span>
+            </div>
+            <TopicPicker selected={selectedTopics} onChange={setTopics} showCounts ariaLabel="Темы для подхода" />
+          </div>
+
+          <div className="setup-field">
+            <span className="setup-label">Уровень</span>
+            <div className="seg seg--wide seg--compact" role="group" aria-label="Уровень">
+              <button
+                type="button"
+                className={`seg-btn${config.level === 'all' ? ' is-active' : ''}`}
+                aria-pressed={config.level === 'all'}
+                onClick={() => setLevel('all')}
+              >
+                Все
+              </button>
+              {LEVELS.map((lv) => (
+                <button
+                  key={lv}
+                  type="button"
+                  className={`seg-btn${config.level === lv ? ' is-active' : ''}`}
+                  aria-pressed={config.level === lv}
+                  onClick={() => setLevel(lv)}
+                >
+                  {lv}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="setup-grid">
+            <div className="setup-field">
+              <span className="setup-label">Слов в подходе</span>
+              <div className="seg seg--compact" role="group" aria-label="Слов в подходе">
+                {SIZES.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`seg-btn${config.size === n ? ' is-active' : ''}`}
+                    aria-pressed={config.size === n}
+                    onClick={() => onConfigChange({ size: n })}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="setup-field">
+              <span className="setup-label">Режим подбора</span>
+              <div className="seg seg--compact" role="group" aria-label="Режим подхода">
+                {MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`seg-btn${config.mode === m.id ? ' is-active' : ''}`}
+                    aria-pressed={config.mode === m.id}
+                    onClick={() => onConfigChange({ mode: m.id })}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-        {wordOfDay && wotdTopic && (
-          <article className="wotd card-panel" style={{ '--hue': wotdTopic.hue } as CSSProperties}>
-            <div className="wotd-head">
-              <span className="wotd-eyebrow">
-                <IconSparkle size={14} /> Слово дня
-              </span>
-              <span className="wotd-topic">
-                <i className="topic-dot" />
-                {wotdTopic.ru} · {wordOfDay.level}
-              </span>
-            </div>
-            <div className="wotd-main">
-              <div className="wotd-words">
-                <p className="wotd-en" lang="en">
-                  {wordOfDay.en}
-                </p>
-                <p className="wotd-ru" lang="ru">
-                  {wordOfDay.ru}
-                </p>
-              </div>
-              <div className="wotd-actions">
+      {quickDecks.length > 0 && (
+        <div className="hub-quick" role="group" aria-label="Быстрые тренировки">
+          <h2 className="hub-section-title">Быстрый старт</h2>
+          <div className="hub-quick-row">
+            {quickDecks.map((deck) => {
+              const Icon = deck.icon;
+              return (
                 <button
+                  key={deck.id}
                   type="button"
-                  className="icon-btn wotd-btn"
-                  aria-label={`Произнести: ${wordOfDay.en}`}
-                  onClick={() => speak(wordOfDay.en)}
+                  className="quick-deck"
+                  style={{ '--tone': deck.tone } as CSSProperties}
+                  onClick={() => onStartIds(deck.ids, { ...config, mode: 'smart' }, pool ?? [])}
+                  data-testid={`quick-${deck.id}`}
                 >
-                  <IconSpeaker size={18} />
+                  <span className="quick-deck-icon">
+                    <Icon size={18} />
+                  </span>
+                  <span className="quick-deck-text">
+                    <b>{deck.label}</b>
+                    <span>{deck.hint}</span>
+                  </span>
+                  <IconArrowRight size={17} className="quick-deck-arrow" />
                 </button>
-                <button
-                  type="button"
-                  className={`icon-btn wotd-btn${wotdFav ? ' is-active' : ''}`}
-                  aria-label={wotdFav ? 'Убрать из избранного' : 'В избранное'}
-                  aria-pressed={wotdFav}
-                  onClick={() => onToggleFavorite(wordOfDay.id)}
-                  data-testid="wotd-favorite"
-                >
-                  <IconStar size={18} />
-                </button>
-              </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {wordOfDay && wotdTopic && (
+        <article className="wotd card-panel hub-wotd" style={{ '--hue': wotdTopic.hue } as CSSProperties}>
+          <div className="wotd-head">
+            <span className="wotd-eyebrow">
+              <IconSparkle size={14} /> Слово дня
+            </span>
+            <span className="wotd-topic">
+              <i className="topic-dot" />
+              {wotdTopic.ru} · {wordOfDay.level}
+            </span>
+          </div>
+          <div className="wotd-main">
+            <div className="wotd-words">
+              <p className="wotd-en" lang="en">
+                {wordOfDay.en}
+              </p>
+              <p className="wotd-ru" lang="ru">
+                {wordOfDay.ru}
+              </p>
             </div>
-            {wordOfDay.exampleEn && wordOfDay.exampleRu && (
-              <div className="wotd-example">
-                <p lang="en">{wordOfDay.exampleEn}</p>
-                <p lang="ru">{wordOfDay.exampleRu}</p>
-              </div>
-            )}
-          </article>
-        )}
+            <div className="wotd-actions">
+              <button
+                type="button"
+                className="icon-btn wotd-btn"
+                aria-label={`Произнести: ${wordOfDay.en}`}
+                onClick={() => speak(wordOfDay.en)}
+              >
+                <IconSpeaker size={18} />
+              </button>
+              <button
+                type="button"
+                className={`icon-btn wotd-btn${wotdFav ? ' is-active' : ''}`}
+                aria-label={wotdFav ? 'Убрать из избранного' : 'В избранное'}
+                aria-pressed={wotdFav}
+                onClick={() => onToggleFavorite(wordOfDay.id)}
+                data-testid="wotd-favorite"
+              >
+                <IconStar size={18} fill={wotdFav ? 'currentColor' : 'none'} />
+              </button>
+            </div>
+          </div>
+          {wordOfDay.exampleEn && wordOfDay.exampleRu && (
+            <div className="wotd-example">
+              <p lang="en">{wordOfDay.exampleEn}</p>
+              <p lang="ru">{wordOfDay.exampleRu}</p>
+            </div>
+          )}
+        </article>
+      )}
     </section>
   );
 }
