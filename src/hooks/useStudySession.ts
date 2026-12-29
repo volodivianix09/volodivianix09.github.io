@@ -128,6 +128,14 @@ export function useStudySession(access: ProgressAccess) {
         finishedAt: now,
         xp: results.reduce((sum, it) => sum + it.xp, 0),
       };
+      // Первый урок завершён — подсказки на карточке больше не показываем.
+      const finishedProgress = accessRef.current.get();
+      if (!finishedProgress.settings.firstLessonDone) {
+        accessRef.current.set({
+          ...finishedProgress,
+          settings: { ...finishedProgress.settings, firstLessonDone: true },
+        });
+      }
       setSession(null);
       sessionRef.current = null;
       setSummary({ result, config: s.config, direction: s.direction, pool: s.pool });
@@ -162,6 +170,17 @@ export function useStudySession(access: ProgressAccess) {
   }, []);
 
   const exit = useCallback(() => {
+    const s = sessionRef.current;
+    // Если из первого урока вышли, успев сделать хотя бы один свайп, он тоже считается пройденным.
+    if (s && s.results.length > 0) {
+      const cur = accessRef.current.get();
+      if (!cur.settings.firstLessonDone) {
+        accessRef.current.set({
+          ...cur,
+          settings: { ...cur.settings, firstLessonDone: true },
+        });
+      }
+    }
     sessionRef.current = null;
     setSession(null);
     scrollTop();

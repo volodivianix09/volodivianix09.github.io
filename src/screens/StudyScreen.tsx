@@ -44,6 +44,7 @@ export function StudyScreen({
         session={session}
         word={currentWord}
         cardMode={progress.settings.cardMode}
+        showHints={!progress.settings.firstLessonDone}
         autoSpeak={progress.settings.autoSpeak}
         haptics={progress.settings.haptics}
         onSwipe={onSwipe}

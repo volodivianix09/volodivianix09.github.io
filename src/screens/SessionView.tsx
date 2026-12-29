@@ -10,6 +10,8 @@ interface SessionViewProps {
   session: ActiveSession;
   word: Word;
   cardMode: CardMode;
+  /** Подсказки внизу карточки — только в первом уроке. */
+  showHints: boolean;
   autoSpeak: boolean;
   haptics: boolean;
   onSwipe: (dir: SwipeDir, wordId?: string) => void;
@@ -34,7 +36,17 @@ function GhostCard({ word, depth }: { word: Word; depth: number }) {
   );
 }
 
-export function SessionView({ session, word, cardMode, autoSpeak, haptics, onSwipe, onUndo, onExit }: SessionViewProps) {
+export function SessionView({
+  session,
+  word,
+  cardMode,
+  showHints,
+  autoSpeak,
+  haptics,
+  onSwipe,
+  onUndo,
+  onExit,
+}: SessionViewProps) {
   const apiRef = useRef<SwipeCardApi>(null);
   const isQuiz = cardMode === 'quiz';
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -184,6 +196,7 @@ export function SessionView({ session, word, cardMode, autoSpeak, haptics, onSwi
               word={word}
               direction={session.direction}
               mode={cardMode}
+              showHints={showHints}
               autoSpeak={autoSpeak}
               haptics={haptics}
               onSwipe={handleCardSwipe}

@@ -109,6 +109,8 @@ export interface Settings {
   topics: TopicId[];
   /** Как показывать карточку: сразу с переводом или сначала без перевода. */
   cardMode: CardMode;
+  /** Первый урок завершён (или из него вышли после свайпов) — подсказки на карточке больше не показываем. */
+  firstLessonDone: boolean;
 }
 
 export interface ProgressData {

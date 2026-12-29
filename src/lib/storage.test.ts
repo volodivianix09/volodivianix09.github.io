@@ -67,6 +67,7 @@ describe('storage: значения по умолчанию', () => {
       onboardingDone: false,
       topics: [],
       cardMode: 'visible',
+      firstLessonDone: false,
     });
     s.dailyGoal = 99;
     expect(defaultSettings().dailyGoal).toBe(20);
@@ -112,6 +113,7 @@ describe('storage: sanitizeProgress', () => {
       onboardingDone: true,
       topics: [],
       cardMode: 'visible',
+      firstLessonDone: false,
     });
   });
 
@@ -151,6 +153,7 @@ describe('storage: sanitizeProgress', () => {
       onboardingDone: false,
       topics: [],
       cardMode: 'visible',
+      firstLessonDone: false,
     });
   });
 

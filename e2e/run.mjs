@@ -77,6 +77,7 @@ const DEFAULT_SETTINGS = {
   theme: 'dark',
   onboardingDone: true,
   cardMode: 'visible',
+  firstLessonDone: false,
 };
 
 async function openPage(opts = {}) {
@@ -1006,6 +1007,50 @@ async function run() {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByTestId('nav-settings').click();
     assert.equal(await page.getByTestId('settings-cardmode-visible').getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  // ------------------------------------------------------------------
+  await test('19. Подсказка-жест на карточке показывается только в первом уроке', async () => {
+    const { context, page, errors } = await openPage();
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    await chooseSize(page, 10);
+    await startSession(page);
+
+    // Первый урок: подсказка внизу карточки есть
+    const foot = page.locator('.card-slot .card-foot');
+    assert.equal(await foot.count(), 1);
+    assert.match(await foot.innerText(), /Вправо — знаю, влево — повторить/);
+
+    // После первого свайпа в рамках первого урока подсказка ещё остаётся до конца подхода
+    await clickAndWaitCount(page, 'btn-know', '2 / 10');
+    assert.equal(await page.locator('.card-slot .card-foot').count(), 1, 'в первом уроке подсказка остаётся до конца подхода');
+
+    // Выходим (сделав свайп) и начинаем новый подход — подсказки больше нет
+    await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+    await page.getByTestId('start-session').waitFor({ state: 'visible' });
+    await startSession(page);
+    assert.equal(await page.locator('.card-slot .card-foot').count(), 0, 'после первого урока подсказка не показывается');
+    await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+
+    // Сохраняется после перезагрузки
+    await page.reload({ waitUntil: 'networkidle' });
+    await startSession(page);
+    assert.equal(await page.locator('.card-slot .card-foot').count(), 0);
+    await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+
+    // В режиме «без перевода» на обороте подсказки тоже нет
+    await page.getByTestId('cardmode-quiz').click();
+    await startSession(page);
+    assert.equal(await page.locator('.card-slot .card-foot').count(), 0);
+    await page.getByTestId('btn-flip').click();
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator('.card-slot .card-foot').count(), 0);
+    assert.equal(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('lexi.progress.v1')).settings.firstLessonDone),
+      true,
+    );
     assert.deepEqual(errors, []);
     await context.close();
   });

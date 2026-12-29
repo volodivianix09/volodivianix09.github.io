@@ -24,6 +24,8 @@ interface SwipeCardProps {
   direction: Direction;
   /** visible — слово и перевод сразу; quiz — перевод открывается нажатием/пробелом. */
   mode: CardMode;
+  /** Показывать подсказку-жест внизу карточки (только в первом уроке). */
+  showHints?: boolean;
   autoSpeak: boolean;
   haptics: boolean;
   onSwipe(dir: SwipeDir, word: Word): void;
@@ -64,7 +66,7 @@ function translationSizeClass(text: string): string {
 }
 
 export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function SwipeCard(
-  { word, direction, mode, autoSpeak, haptics, onSwipe, onFlyStart, onFlipChange },
+  { word, direction, mode, showHints = true, autoSpeak, haptics, onSwipe, onFlyStart, onFlipChange },
   ref,
 ) {
   const topic = TOPIC_BY_ID[word.topic];
@@ -465,9 +467,11 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
                 {exampleBlock}
                 {noteBlock}
               </div>
-              <footer className="card-foot">
-                <span className="card-hint">Вправо — знаю, влево — повторить</span>
-              </footer>
+              {showHints && (
+                <footer className="card-foot">
+                  <span className="card-hint">Вправо — знаю, влево — повторить</span>
+                </footer>
+              )}
             </>
           ) : flipped ? (
             /* ---------- ОБОРОТ (режим «без перевода») ---------- */
@@ -505,9 +509,11 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
                 {exampleBlock}
                 {noteBlock}
               </div>
-              <footer className="card-foot">
-                <span className="card-hint">Свайпни вправо, если запомнил</span>
-              </footer>
+              {showHints && (
+                <footer className="card-foot">
+                  <span className="card-hint">Свайпни вправо, если запомнил</span>
+                </footer>
+              )}
             </>
           ) : (
             /* ---------- ЛИЦЕВАЯ СТОРОНА (режим «без перевода») ---------- */
@@ -528,12 +534,14 @@ export const SwipeCard = forwardRef<SwipeCardApi, SwipeCardProps>(function Swipe
                   <span className="card-pos">{POS_RU[word.pos]}</span>
                 </div>
               </div>
-              <footer className="card-foot">
-                <span className="card-hint">
-                  <IconFlip size={15} />
-                  Нажми, чтобы увидеть перевод
-                </span>
-              </footer>
+              {showHints && (
+                <footer className="card-foot">
+                  <span className="card-hint">
+                    <IconFlip size={15} />
+                    Нажми, чтобы увидеть перевод
+                  </span>
+                </footer>
+              )}
             </>
           )}
         </article>

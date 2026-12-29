@@ -51,6 +51,7 @@ export function defaultSettings(): Settings {
     onboardingDone: false,
     topics: [],
     cardMode: 'visible',
+    firstLessonDone: false,
   };
 }
 
@@ -113,6 +114,7 @@ function sanitizeSettings(raw: unknown): Settings {
       typeof source.onboardingDone === 'boolean' ? source.onboardingDone : defaults.onboardingDone,
     topics: sanitizeTopics(source.topics),
     cardMode: source.cardMode === 'quiz' ? 'quiz' : 'visible',
+    firstLessonDone: typeof source.firstLessonDone === 'boolean' ? source.firstLessonDone : false,
   };
 }
 
