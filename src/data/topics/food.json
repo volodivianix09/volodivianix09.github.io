@@ -106,7 +106,7 @@
 {"id":"food-105","en":"broth","ru":"бульон","pos":"noun","level":"B1","topic":"food","ipa":"ˈbrɔθ"},
 {"id":"food-106","en":"cod","ru":"треска","pos":"noun","level":"B2","topic":"food","ipa":"ˈkɑd","exampleEn":"The cod needs to be dried.","exampleRu":"Надо засушить треску."},
 {"id":"food-107","en":"trout","ru":"форель","pos":"noun","level":"B2","topic":"food","ipa":"ˈtraʊt","exampleEn":"He landed a big trout.","exampleRu":"Он выловил большую форель."},
-{"id":"food-108","en":"herring","ru":"сельдь","pos":"noun","level":"B2","topic":"food","ipa":"ˈherɪŋ","exampleEn":"That was a red herring.","exampleRu":"Это был отвлекающий манёвр."},
+{"id":"food-108","en":"herring","ru":"сельдь","pos":"noun","level":"B2","topic":"food","ipa":"ˈherɪŋ","exampleEn":"We bought fresh herring at the market.","exampleRu":"Мы купили свежую сельдь на рынке."},
 {"id":"food-109","en":"lobster","ru":"омар","pos":"noun","level":"C1","topic":"food","ipa":"ˈlɑbstər","exampleEn":"We ate lobster and steak.","exampleRu":"Мы ели лобстера и стейк."},
 {"id":"food-110","en":"venison","ru":"оленина","pos":"noun","level":"C1","topic":"food","ipa":"ˈvenəsən","exampleEn":"I don't know how to cook venison.","exampleRu":"Я не умею готовить оленину."},
 {"id":"food-111","en":"sauce","ru":"соус","pos":"noun","level":"A2","topic":"food","ipa":"ˈsɔs","exampleEn":"A good appetite is a good sauce.","exampleRu":"Хороший аппетит - хороший соус."},

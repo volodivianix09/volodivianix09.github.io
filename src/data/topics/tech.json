@@ -50,7 +50,7 @@
 {"id":"tech-049","en":"link","ru":"ссылка","pos":"noun","level":"A1","topic":"tech","ipa":"ˈlɪŋk","exampleEn":"I clicked on the link.","exampleRu":"Я перешёл по ссылке."},
 {"id":"tech-050","en":"homepage","ru":"домашняя страница","pos":"noun","level":"B1","topic":"tech","ipa":"ˈhoʊmpeɪdʒ","exampleEn":"The homepage loads in under a second.","exampleRu":"Домашняя страница загружается меньше секунды."},
 {"id":"tech-051","en":"domain","ru":"домен","pos":"noun","level":"B2","topic":"tech","ipa":"doʊˈmeɪn","exampleEn":"This book is in the public domain.","exampleRu":"Эта книга находится в общественном доступе."},
-{"id":"tech-052","en":"cloud","ru":"облако","pos":"noun","level":"B1","topic":"tech","ipa":"ˈklaʊd","exampleEn":"She must be on cloud nine.","exampleRu":"Она, наверное, на седьмом небе от счастья."},
+{"id":"tech-052","en":"cloud","ru":"облако","pos":"noun","level":"B1","topic":"tech","ipa":"ˈklaʊd","exampleEn":"A dark cloud hid the sun.","exampleRu":"Тёмное облако закрыло солнце."},
 {"id":"tech-053","en":"network","ru":"сеть","pos":"noun","level":"A2","topic":"tech","ipa":"ˈnetwɜrk","exampleEn":"Our office network is very reliable.","exampleRu":"Наша офисная сеть очень надёжна."},
 {"id":"tech-054","en":"bandwidth","ru":"пропускная способность","pos":"noun","level":"C1","topic":"tech","ipa":"ˈbændwɪdθ","exampleEn":"Video calls require enough bandwidth.","exampleRu":"Видеозвонкам требуется достаточная пропускная способность."},
 {"id":"tech-055","en":"hotspot","ru":"точка доступа","pos":"noun","level":"B2","topic":"tech","ipa":"ˈhɑtspɑt","exampleEn":"Turn on your phone's hotspot for the laptop.","exampleRu":"Включи точку доступа на телефоне для ноутбука."},
