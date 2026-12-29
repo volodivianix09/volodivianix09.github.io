@@ -68,6 +68,8 @@ describe('storage: значения по умолчанию', () => {
       topics: [],
       cardMode: 'visible',
       firstLessonDone: false,
+      sessionFormat: 'cards',
+      sound: true,
     });
     s.dailyGoal = 99;
     expect(defaultSettings().dailyGoal).toBe(20);
@@ -80,6 +82,8 @@ describe('storage: значения по умолчанию', () => {
       days: {},
       bestStreak: 0,
       settings: defaultSettings(),
+      favorites: [],
+      achievements: [],
     });
     expect(STORAGE_KEY).toBe('lexi.progress.v1');
   });
@@ -114,6 +118,8 @@ describe('storage: sanitizeProgress', () => {
       topics: [],
       cardMode: 'visible',
       firstLessonDone: false,
+      sessionFormat: 'cards',
+      sound: true,
     });
   });
 
@@ -154,7 +160,24 @@ describe('storage: sanitizeProgress', () => {
       topics: [],
       cardMode: 'visible',
       firstLessonDone: false,
+      sessionFormat: 'cards',
+      sound: true,
     });
+  });
+
+  it('новые поля 2.0: формат, звук, избранное и достижения валидируются', () => {
+    expect(sanitizeProgress({ settings: { sessionFormat: 'typing', sound: false } }).settings).toMatchObject({
+      sessionFormat: 'typing',
+      sound: false,
+    });
+    expect(sanitizeProgress({ settings: { sessionFormat: 'nope', sound: 'yes' } }).settings).toMatchObject({
+      sessionFormat: 'cards',
+      sound: true,
+    });
+    const p = sanitizeProgress({ favorites: ['food-001', 'food-001', 'bad id', 7, 'x'], achievements: ['first-steps', 'first-steps', 5] });
+    expect(p.favorites).toEqual(['food-001', 'x']);
+    expect(p.achievements).toEqual(['first-steps']);
+    expect(sanitizeProgress({ favorites: 'food-001', achievements: null })).toMatchObject({ favorites: [], achievements: [] });
   });
 
   it('чистит карточки: валидные нормализует, невалидные отбрасывает', () => {

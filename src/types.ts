@@ -48,6 +48,8 @@ export interface Word {
   exampleRu?: string;
   /** Подсказка-ассоциация или заметка об употреблении (необязательно). */
   hint?: string;
+  /** Словоформы для поиска: went, gone, goes, going (необязательно). */
+  forms?: string[];
 }
 
 export interface Topic {
@@ -64,6 +66,8 @@ export type SwipeDir = 'know' | 'learn';
 export type CardMode = 'visible' | 'quiz';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type SessionMode = 'smart' | 'new' | 'review';
+/** Формат упражнений в подходе. */
+export type SessionFormat = 'cards' | 'choice' | 'typing' | 'listening' | 'mixed';
 
 export interface CardState {
   wordId: string;
@@ -111,6 +115,10 @@ export interface Settings {
   cardMode: CardMode;
   /** Первый урок завершён (или из него вышли после свайпов) — подсказки на карточке больше не показываем. */
   firstLessonDone: boolean;
+  /** Формат упражнений по умолчанию. */
+  sessionFormat: SessionFormat;
+  /** Тихие звуковые сигналы правильного/неверного ответа. */
+  sound: boolean;
 }
 
 export interface ProgressData {
@@ -120,6 +128,10 @@ export interface ProgressData {
   days: Record<string, DayStat>;
   bestStreak: number;
   settings: Settings;
+  /** Избранные слова (id). */
+  favorites: string[];
+  /** Открытые достижения (id). */
+  achievements: string[];
 }
 
 export interface SessionConfig {
@@ -127,6 +139,8 @@ export interface SessionConfig {
   level: Level | 'all';
   size: number;
   mode: SessionMode;
+  /** Формат упражнений; если не задан — карточки. */
+  format?: SessionFormat;
 }
 
 export interface SessionItem {

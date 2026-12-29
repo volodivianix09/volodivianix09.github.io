@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import type {
   Direction,
   ProgressData,
+  SessionFormat,
   SessionConfig,
   SessionItem,
   SessionResult,
@@ -15,6 +16,8 @@ import { recordReview } from '../lib/stats';
 export interface ActiveSession {
   config: SessionConfig;
   direction: Direction;
+  /** Формат упражнений подхода: карточки, тест, печать, аудирование или микс. */
+  format: SessionFormat;
   /** Оставшиеся word id; первый — верхняя карточка. */
   queue: string[];
   results: SessionItem[];
@@ -63,6 +66,7 @@ export function useStudySession(access: ProgressAccess) {
     const next: ActiveSession = {
       config,
       direction,
+      format: config.format ?? 'cards',
       queue: ids,
       results: [],
       total: ids.length,
@@ -92,6 +96,17 @@ export function useStudySession(access: ProgressAccess) {
         direction,
         pool,
       );
+      return true;
+    },
+    [begin],
+  );
+
+  /** Запуск подхода по произвольному списку id (быстрые колоды: слабые, избранное, к повторению). */
+  const startIds = useCallback(
+    (ids: string[], config: SessionConfig, direction: Direction, pool: Word[]): boolean => {
+      const unique = [...new Set(ids)].filter((id) => getWord(id)).slice(0, 100);
+      if (unique.length === 0) return false;
+      begin(unique, { ...config, size: unique.length }, direction, pool);
       return true;
     },
     [begin],
@@ -213,5 +228,5 @@ export function useStudySession(access: ProgressAccess) {
   /** Слово для верхней карточки (или null). */
   const currentWord = session ? getWord(session.queue[0]) ?? null : null;
 
-  return { session, summary, currentWord, start, swipe, undo, exit, dismissSummary, retryHard, again };
+  return { session, summary, currentWord, start, startIds, swipe, undo, exit, dismissSummary, retryHard, again };
 }

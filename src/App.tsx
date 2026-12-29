@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import type { CardMode, Direction, ProgressData, SessionConfig, Settings, TopicId, Word } from './types';
 import { WORDS_TOTAL } from './data';
 import { overallStats } from './lib/stats';
+import { levelForXp } from './lib/level';
+import { syncAchievements } from './lib/achievements';
 import { createDefaultProgress, exportProgress, importProgress, loadProgress, saveProgress } from './lib/storage';
 import { pluralDays } from './lib/text';
 import { useStudySession, type ProgressAccess } from './hooks/useStudySession';
@@ -90,11 +92,30 @@ export default function App() {
 
   const handleStart = useCallback(
     (config: SessionConfig, direction: Direction, pool: Word[]): boolean => {
-      const ok = start(config, direction, pool);
+      const ok = start({ ...config, format: progressRef.current.settings.sessionFormat }, direction, pool);
       if (!ok) showToast('Для этой подборки нет слов — измени темы, уровень или режим.', 'learn');
       return ok;
     },
     [showToast, start],
+  );
+
+  const handleStartIds = useCallback(
+    (ids: string[], config: SessionConfig, direction: Direction, pool: Word[]): boolean => {
+      const ok = study.startIds(ids, { ...config, format: progressRef.current.settings.sessionFormat }, direction, pool);
+      if (!ok) showToast('Не получилось собрать подборку — попробуй другой набор слов.', 'learn');
+      return ok;
+    },
+    [showToast, study],
+  );
+
+  const handleToggleFavorite = useCallback(
+    (wordId: string) => {
+      const cur = progressRef.current;
+      const has = cur.favorites.includes(wordId);
+      const favorites = has ? cur.favorites.filter((id) => id !== wordId) : [...cur.favorites, wordId];
+      setProgress({ ...cur, favorites });
+    },
+    [setProgress],
   );
 
   const handleExport = useCallback(() => {
@@ -168,6 +189,28 @@ export default function App() {
   const overall = useMemo(() => overallStats(progress, now, WORDS_TOTAL), [progress, now]);
   const goalRatio = overall.dailyGoal > 0 ? Math.min(1, overall.todayReviewed / overall.dailyGoal) : 0;
   const immersive = tab === 'study' && (session !== null || summary !== null);
+  const levelRef = useRef<number | null>(null);
+
+  // Достижения: синхронизируем после каждого изменения прогресса и показываем новые.
+  useEffect(() => {
+    const stats = overallStats(progress, Date.now(), WORDS_TOTAL);
+    const { progress: next, unlocked } = syncAchievements(progress, stats, Date.now());
+    if (unlocked.length > 0) {
+      setProgress(next);
+      const names = unlocked.map((a) => a.title);
+      showToast(names.length === 1 ? `Достижение: ${names[0]}` : `Новые достижения: ${names.join(', ')}`, 'good');
+    }
+  }, [progress, setProgress, showToast]);
+
+  // Повышение уровня — короткое поздравление, не перекрывающее учёбу.
+  useEffect(() => {
+    const cur = levelForXp(overall.xp).number;
+    if (levelRef.current !== null && cur > levelRef.current) {
+      showToast(`Новый уровень: ${levelForXp(overall.xp).title}`, 'good');
+    }
+    levelRef.current = cur;
+  }, [overall.xp, showToast]);
+
   const showOnboarding = !progress.settings.onboardingDone;
 
   const selectTab = (next: Tab) => {
@@ -224,7 +267,7 @@ export default function App() {
             <IconFlame size={15} />
             Серия: <b className="num">{overall.streak}</b> {pluralDays(overall.streak)}
           </span>
-          <span className="side-version">Lexi 1.0 · работает офлайн</span>
+          <span className="side-version">Lexi 2.0 · работает офлайн</span>
         </div>
       </aside>
 
@@ -258,6 +301,8 @@ export default function App() {
               onConfigChange={handleConfigChange}
               onUpdateSettings={updateSettings}
               onStart={handleStart}
+              onStartIds={handleStartIds}
+              onToggleFavorite={handleToggleFavorite}
               onAgain={() => again()}
               onRetryHard={() => retryHard()}
               onDismissSummary={study.dismissSummary}
@@ -269,7 +314,9 @@ export default function App() {
               onExit={study.exit}
             />
           )}
-          {tab === 'dictionary' && <DictionaryScreen progress={progress} />}
+          {tab === 'dictionary' && (
+            <DictionaryScreen progress={progress} onToggleFavorite={handleToggleFavorite} />
+          )}
           {tab === 'progress' && <ProgressScreen progress={progress} />}
           {tab === 'settings' && (
             <SettingsScreen

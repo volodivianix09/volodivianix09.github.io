@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ProgressData, Settings, ThemeMode } from '../types';
+import type { ProgressData, SessionFormat, Settings, ThemeMode } from '../types';
 import { TopicPicker, selectedTopicsLabel } from '../components/TopicPicker';
 import {
   IconDownload,
@@ -23,6 +23,14 @@ interface SettingsScreenProps {
 }
 
 const GOALS = [10, 20, 30, 50] as const;
+
+const FORMATS: { id: SessionFormat; label: string }[] = [
+  { id: 'cards', label: 'Карточки' },
+  { id: 'choice', label: 'Тест' },
+  { id: 'typing', label: 'Печать' },
+  { id: 'listening', label: 'Аудио' },
+  { id: 'mixed', label: 'Микс' },
+];
 
 const THEMES: { id: ThemeMode; label: string; Icon: typeof IconSun }[] = [
   { id: 'system', label: 'Системная', Icon: IconMonitor },
@@ -140,6 +148,30 @@ export function SettingsScreen({
 
         <div className="set-row set-row--column">
           <div className="set-row-text">
+            <span className="set-name">Формат подхода</span>
+            <span className="set-desc">
+              Как проверять слова: свайпы, выбор перевода, печать по памяти, аудирование или чередование всех
+              форматов.
+            </span>
+          </div>
+          <div className="seg seg--wide seg--compact format-seg" role="group" aria-label="Формат подхода">
+            {FORMATS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`seg-btn${settings.sessionFormat === f.id ? ' is-active' : ''}`}
+                aria-pressed={settings.sessionFormat === f.id}
+                data-testid={`settings-format-${f.id}`}
+                onClick={() => onUpdateSettings({ sessionFormat: f.id })}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="set-row set-row--column">
+          <div className="set-row-text">
             <span className="set-name">Мои темы</span>
             <span className="set-desc">
               Отметь галочками темы, слова из которых попадают в подборки. Сейчас: {selectedTopicsLabel(settings.topics)}.
@@ -191,6 +223,13 @@ export function SettingsScreen({
             <span className="set-desc">Лёгкий отклик при свайпе и перевороте</span>
           </div>
           <Toggle checked={settings.haptics} onChange={(v) => onUpdateSettings({ haptics: v })} label="Вибрация" />
+        </div>
+        <div className="set-row">
+          <div className="set-row-text">
+            <span className="set-name">Звуковые сигналы</span>
+            <span className="set-desc">Короткие тона при верном и неверном ответе в тесте и печати</span>
+          </div>
+          <Toggle checked={settings.sound} onChange={(v) => onUpdateSettings({ sound: v })} label="Звуковые сигналы" />
         </div>
       </article>
 
@@ -331,8 +370,26 @@ export function SettingsScreen({
         </div>
       </article>
 
+      <article className="panel-card card-panel set-card about-card">
+        <h2 className="panel-title">О Lexi</h2>
+        <div className="about-grid">
+          <div className="about-item">
+            <b>Метод интервальных повторений</b>
+            <p>Каждое слово возвращается перед тем, как забыться: 1 день → 3 дня → 7 дней → 3 недели → дальше. Ответ «не знаю» возвращает слово в текущий подход.</p>
+          </div>
+          <div className="about-item">
+            <b>Приватность по умолчанию</b>
+            <p>Прогресс, настройки и избранное хранятся только в этом браузере. Ни аккаунта, ни серверов, ни рекламы — работает офлайн.</p>
+          </div>
+          <div className="about-item">
+            <b>Четыре формата тренировки</b>
+            <p>Карточки для узнавания, тест для быстрой проверки, печать для активного припоминания и аудирование для понимания на слух.</p>
+          </div>
+        </div>
+      </article>
+
       <p className="settings-foot">
-        Lexi 1.0 · Слова, которые остаются. Прогресс хранится только в этом браузере. Примеры предложений: Tatoeba
+        Lexi 2.0 · Слова, которые остаются. Прогресс хранится только в этом браузере. Примеры предложений: Tatoeba
         (CC BY 2.0 FR).
       </p>
     </section>

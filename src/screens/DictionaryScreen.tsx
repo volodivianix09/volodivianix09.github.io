@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { CardState, ProgressData, TopicId, Word } from '../types';
-import { POS_RU, TOPIC_BY_ID, TOPICS } from '../data/topics';
+import type { CardState, Level, ProgressData, TopicId, Word } from '../types';
+import { LEVELS, POS_RU, TOPIC_BY_ID, TOPICS } from '../data/topics';
 import { ALL_TOPIC_IDS, WORDS_TOTAL } from '../data';
 import { useWords } from '../hooks/useWords';
 import { speak } from '../lib/speech';
@@ -10,16 +10,19 @@ import {
   IconChevronDown,
   IconSearch,
   IconSpeaker,
+  IconStar,
   IconX,
 } from '../components/Icons';
 
 interface DictionaryScreenProps {
   progress: ProgressData;
+  onToggleFavorite: (wordId: string) => void;
 }
 
 const PAGE = 60;
 
 type Status = 'fresh' | 'learning' | 'mastered';
+type StatusFilter = Status | 'favorite' | 'all';
 
 function statusOf(card: CardState | undefined): Status {
   if (!card || card.lastReviewedAt === null) return 'fresh';
@@ -32,13 +35,23 @@ const STATUS_LABEL: Record<Status, string> = {
   mastered: 'Освоено',
 };
 
+const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
+  { id: 'all', label: 'Все' },
+  { id: 'fresh', label: 'Новые' },
+  { id: 'learning', label: 'Учу' },
+  { id: 'mastered', label: 'Освоено' },
+  { id: 'favorite', label: 'Избранное' },
+];
+
 function normalize(s: string): string {
   return s.toLowerCase().replace(/ё/g, 'е').trim();
 }
 
-export function DictionaryScreen({ progress }: DictionaryScreenProps) {
+export function DictionaryScreen({ progress, onToggleFavorite }: DictionaryScreenProps) {
   const [query, setQuery] = useState('');
   const [topic, setTopic] = useState<TopicId | 'all'>('all');
+  const [status, setStatus] = useState<StatusFilter>('all');
+  const [level, setLevel] = useState<Level | 'all'>('all');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const deferredQuery = useDeferredValue(query);
@@ -46,27 +59,51 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
   // Словарь ищет по всей базе — чанки всех тем подгружаются лениво при открытии экрана.
   const { words, loading } = useWords(ALL_TOPIC_IDS);
 
+  const favoriteSet = useMemo(() => new Set(progress.favorites), [progress.favorites]);
+
   useEffect(() => {
     setLimit(PAGE);
-  }, [deferredQuery, topic]);
+  }, [deferredQuery, topic, status, level]);
 
-  const filtered = useMemo(() => {
+  // Сначала поиск/тема/уровень — по ним считаются счётчики статусов.
+  const base = useMemo(() => {
     if (!words) return [];
     const q = normalize(deferredQuery);
     return words.filter((w) => {
       if (topic !== 'all' && w.topic !== topic) return false;
+      if (level !== 'all' && w.level !== level) return false;
       if (!q) return true;
       if (normalize(w.en).includes(q) || normalize(w.ru).includes(q)) return true;
-      return (w.altRu ?? []).some((a) => normalize(a).includes(q));
+      if ((w.altRu ?? []).some((a) => normalize(a).includes(q))) return true;
+      return (w.forms ?? []).some((f) => normalize(f).includes(q));
     });
-  }, [words, deferredQuery, topic]);
+  }, [words, deferredQuery, topic, level]);
+
+  const statusCounts = useMemo(() => {
+    const acc: Record<StatusFilter, number> = { all: base.length, fresh: 0, learning: 0, mastered: 0, favorite: 0 };
+    for (const w of base) {
+      acc[statusOf(progress.cards[w.id])] += 1;
+      if (favoriteSet.has(w.id)) acc.favorite += 1;
+    }
+    return acc;
+  }, [base, progress.cards, favoriteSet]);
+
+  const filtered = useMemo(() => {
+    if (status === 'all') return base;
+    if (status === 'favorite') return base.filter((w) => favoriteSet.has(w.id));
+    return base.filter((w) => statusOf(progress.cards[w.id]) === status);
+  }, [base, status, progress.cards, favoriteSet]);
 
   const visible = filtered.slice(0, limit);
   const hasMore = filtered.length > visible.length;
+  const isFiltered = deferredQuery.trim() !== '' || topic !== 'all' || status !== 'all' || level !== 'all';
+  const favoritesCount = progress.favorites.length;
 
   const resetFilters = () => {
     setQuery('');
     setTopic('all');
+    setStatus('all');
+    setLevel('all');
     setExpanded(null);
   };
 
@@ -89,7 +126,7 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
             ref={inputRef}
             type="search"
             className="search-input"
-            placeholder="Поиск по слову или переводу"
+            placeholder="Слово, перевод или форма: went, children…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoComplete="off"
@@ -111,6 +148,48 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
             </button>
           )}
         </label>
+
+        <div className="dict-filter-row">
+          <div className="chip-scroll chip-scroll--plain" role="group" aria-label="Фильтр по статусу">
+            {STATUS_FILTERS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`filter-chip${status === s.id ? ' is-active' : ''}${s.id === 'favorite' ? ' filter-chip--fav' : ''}`}
+                aria-pressed={status === s.id}
+                onClick={() => setStatus(s.id)}
+                data-testid={`dict-status-${s.id}`}
+              >
+                {s.label}
+                <span className="filter-chip-count num">{statusCounts[s.id]}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="chip-scroll chip-scroll--plain" role="group" aria-label="Фильтр по уровню">
+            <button
+              type="button"
+              className={`filter-chip filter-chip--level${level === 'all' ? ' is-active' : ''}`}
+              aria-pressed={level === 'all'}
+              onClick={() => setLevel('all')}
+              data-testid="dict-level-all"
+            >
+              Все уровни
+            </button>
+            {LEVELS.map((lv) => (
+              <button
+                key={lv}
+                type="button"
+                className={`filter-chip filter-chip--level${level === lv ? ' is-active' : ''}`}
+                aria-pressed={level === lv}
+                onClick={() => setLevel(lv)}
+                data-testid={`dict-level-${lv}`}
+              >
+                {lv}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="chip-scroll" role="group" aria-label="Фильтр по темам">
           <button
@@ -143,10 +222,20 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
         <span>
           {loading
             ? 'Загружаем слова…'
-            : deferredQuery || topic !== 'all'
+            : isFiltered
               ? `Найдено: ${filtered.length.toLocaleString('ru-RU')} ${pluralWords(filtered.length)}`
               : `Все слова: ${WORDS_TOTAL.toLocaleString('ru-RU')}`}
         </span>
+        {favoritesCount > 0 && status !== 'favorite' && (
+          <button type="button" className="dict-meta-link" onClick={() => setStatus('favorite')}>
+            <IconStar size={14} /> В избранном: {favoritesCount}
+          </button>
+        )}
+        {isFiltered && (
+          <button type="button" className="dict-meta-link" onClick={resetFilters}>
+            Сбросить
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -160,50 +249,69 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
             <IconSearch size={26} />
           </span>
           <h2 className="empty-title">Ничего не нашлось</h2>
-          <p className="empty-text">Попробуй изменить запрос или выбрать другую тему.</p>
-          <button type="button" className="btn btn-soft" onClick={resetFilters}>
-            Сбросить фильтры
-          </button>
+          <p className="empty-text">
+            {status === 'favorite' && !isFiltered
+              ? 'В избранном пока пусто. Нажми на закладку у слова — оно появится здесь и в быстрых тренировках.'
+              : 'Попробуй изменить запрос или сбросить фильтры.'}
+          </p>
+          {isFiltered && (
+            <button type="button" className="btn btn-soft" onClick={resetFilters}>
+              Сбросить фильтры
+            </button>
+          )}
         </div>
       ) : (
         <ul className="dict-list" data-testid="dict-list">
           {visible.map((w: Word) => {
             const card = progress.cards[w.id];
-            const status = statusOf(card);
+            const st = statusOf(card);
             const t = TOPIC_BY_ID[w.topic];
             const open = expanded === w.id;
+            const fav = favoriteSet.has(w.id);
             return (
               <li
                 key={w.id}
                 className={`dict-item card-panel${open ? ' is-open' : ''}`}
                 style={{ '--hue': t.hue } as CSSProperties}
               >
-                <button
-                  type="button"
-                  className="dict-row"
-                  aria-expanded={open}
-                  onClick={() => {
-                    const next = open ? null : w.id;
-                    setExpanded(next);
-                    if (next) speak(w.en);
-                  }}
-                >
-                  <span className={`dict-status dict-status--${status}`} aria-hidden="true" />
-                  <span className="sr-only">{STATUS_LABEL[status]}: </span>
-                  <span className="dict-words">
-                    <span className="dict-en" lang="en">
-                      {w.en}
+                <div className="dict-head">
+                  <button
+                    type="button"
+                    className="dict-row"
+                    aria-expanded={open}
+                    onClick={() => {
+                      const next = open ? null : w.id;
+                      setExpanded(next);
+                      if (next && progress.settings.autoSpeak) speak(w.en);
+                    }}
+                  >
+                    <span className={`dict-status dict-status--${st}`} aria-hidden="true" />
+                    <span className="sr-only">{STATUS_LABEL[st]}: </span>
+                    <span className="dict-words">
+                      <span className="dict-en" lang="en">
+                        {w.en}
+                      </span>
+                      <span className="dict-ru" lang="ru">
+                        {w.ru}
+                      </span>
                     </span>
-                    <span className="dict-ru" lang="ru">
-                      {w.ru}
+                    <span className="dict-side">
+                      <span className="dict-topic-dot topic-dot" title={t.ru} />
+                      <span className="dict-level">{w.level}</span>
+                      <IconChevronDown size={18} className="dict-chevron" />
                     </span>
-                  </span>
-                  <span className="dict-side">
-                    <span className="dict-topic-dot topic-dot" title={t.ru} />
-                    <span className="dict-level">{w.level}</span>
-                    <IconChevronDown size={18} className="dict-chevron" />
-                  </span>
-                </button>
+                  </button>
+                  <button
+                    type="button"
+                    className={`dict-fav${fav ? ' is-active' : ''}`}
+                    aria-label={fav ? `Убрать из избранного: ${w.en}` : `В избранное: ${w.en}`}
+                    aria-pressed={fav}
+                    onClick={() => onToggleFavorite(w.id)}
+                    data-testid={`dict-fav-${w.id}`}
+                  >
+                    <IconStar size={17} />
+                  </button>
+                </div>
 
                 {open && (
                   <div className="dict-body">
@@ -211,7 +319,7 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
                       <div className="dict-body-meta">
                         <span className="dict-ipa">/{w.ipa}/</span>
                         <span className="dict-pos">{POS_RU[w.pos]}</span>
-                        <span className={`dict-badge dict-badge--${status}`}>{STATUS_LABEL[status]}</span>
+                        <span className={`dict-badge dict-badge--${st}`}>{STATUS_LABEL[st]}</span>
                       </div>
                       <button
                         type="button"
@@ -237,6 +345,11 @@ export function DictionaryScreen({ progress }: DictionaryScreenProps) {
                     {w.altRu && w.altRu.length > 0 && (
                       <p className="dict-alt">
                         <span>Ещё варианты:</span> {w.altRu.join(' · ')}
+                      </p>
+                    )}
+                    {w.forms && w.forms.length > 0 && (
+                      <p className="dict-forms">
+                        <span>Формы слова:</span> <span lang="en">{w.forms.join(' · ')}</span>
                       </p>
                     )}
                     {w.hint && (

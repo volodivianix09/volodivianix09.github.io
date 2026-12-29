@@ -1,14 +1,28 @@
-import { useMemo } from 'react';
-import type { Level, ProgressData, SessionConfig, SessionMode, Settings, TopicId, Word } from '../types';
-import { LEVELS } from '../data/topics';
+import { useMemo, type CSSProperties } from 'react';
+import type { Level, ProgressData, SessionConfig, SessionFormat, SessionMode, Settings, TopicId, Word } from '../types';
+import { LEVELS, TOPIC_BY_ID } from '../data/topics';
 import { WORDS_TOTAL } from '../data';
 import { useWords } from '../hooks/useWords';
-import { buildQueue } from '../lib/deck';
-import { overallStats } from '../lib/stats';
+import { buildQueue, countsFor } from '../lib/deck';
+import { overallStats, dayKey } from '../lib/stats';
+import { levelForXp } from '../lib/level';
+import { speak } from '../lib/speech';
 import { pluralDays, pluralMinutes, pluralWords } from '../lib/text';
 import { ProgressRing } from '../components/ProgressRing';
 import { TopicPicker, selectedTopicsLabel } from '../components/TopicPicker';
-import { IconArrowRight, IconCards, IconClock, IconFlame } from '../components/Icons';
+import {
+  IconArrowRight,
+  IconBolt,
+  IconBook,
+  IconCards,
+  IconClock,
+  IconFlame,
+  IconRepeat,
+  IconSpeaker,
+  IconSparkle,
+  IconStar,
+  IconTarget,
+} from '../components/Icons';
 
 interface StudyHubProps {
   progress: ProgressData;
@@ -16,6 +30,8 @@ interface StudyHubProps {
   onConfigChange: (patch: Partial<SessionConfig>) => void;
   onUpdateSettings: (patch: Partial<Settings>) => void;
   onStart: (pool: Word[]) => void;
+  onStartIds: (ids: string[], config: SessionConfig, pool: Word[]) => void;
+  onToggleFavorite: (wordId: string) => void;
 }
 
 const SIZES = [10, 20, 30] as const;
@@ -26,38 +42,133 @@ const MODES: { id: SessionMode; label: string }[] = [
   { id: 'review', label: 'Повторение' },
 ];
 
-export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, onStart }: StudyHubProps) {
+const FORMATS: { id: SessionFormat; label: string; hint: string }[] = [
+  { id: 'cards', label: 'Карточки', hint: 'Свайпы: вправо — знаю, влево — повторить. Привычный и самый быстрый способ.' },
+  { id: 'choice', label: 'Тест', hint: 'Четыре варианта перевода. Быстрая проверка понимания без письма.' },
+  { id: 'typing', label: 'Печать', hint: 'Вспомни перевод и напиши его. Сильнее всего закрепляет слова в активной памяти.' },
+  { id: 'listening', label: 'Аудио', hint: 'Услышь слово и выбери перевод. Понимание на слух тренируется отдельно.' },
+  { id: 'mixed', label: 'Микс', hint: 'Карточки, тест, печать и аудирование чередуются внутри одного подхода.' },
+];
+
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function StudyHub({
+  progress,
+  config,
+  onConfigChange,
+  onUpdateSettings,
+  onStart,
+  onStartIds,
+  onToggleFavorite,
+}: StudyHubProps) {
   const now = Date.now();
   const overall = useMemo(() => overallStats(progress, now, WORDS_TOTAL), [progress, now]);
+  const level = useMemo(() => levelForXp(overall.xp), [overall.xp]);
 
-  // Слова выбранных тем подгружаются лениво; пустой список тем в настройках = все темы.
   const selectedTopics = progress.settings.topics;
   const { words: pool, loading } = useWords(selectedTopics);
+  const format: SessionFormat = progress.settings.sessionFormat;
 
   const preview = useMemo(() => {
     if (!pool) return null;
-    return buildQueue(pool, progress.cards, { ...config, topic: 'all' }, now).length;
+    return buildQueue(pool, progress.cards, { ...config, format, topic: 'all' }, now).length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pool, progress.cards, config, now]);
+  }, [pool, progress.cards, config, format, now]);
+
+  const counts = useMemo(() => (pool ? countsFor(pool, progress.cards, now) : null), [pool, progress.cards, now]);
+
+  // Быстрые колоды: слабые слова (были забывания), избранное и то, что уже пора повторить.
+  const quickDecks = useMemo(() => {
+    if (!pool) return [];
+    const favoriteSet = new Set(progress.favorites);
+    const favorites = pool.filter((w) => favoriteSet.has(w.id));
+    const weak = pool
+      .filter((w) => {
+        const c = progress.cards[w.id];
+        return c !== undefined && c.lapses > 0 && c.phase !== 'mastered' && c.lastReviewedAt !== null;
+      })
+      .sort((a, b) => {
+        const ca = progress.cards[a.id];
+        const cb = progress.cards[b.id];
+        return (cb?.lapses ?? 0) - (ca?.lapses ?? 0) || (ca?.dueAt ?? 0) - (cb?.dueAt ?? 0);
+      });
+    const due = pool
+      .filter((w) => {
+        const c = progress.cards[w.id];
+        return c !== undefined && c.lastReviewedAt !== null && c.dueAt <= now;
+      })
+      .sort((a, b) => (progress.cards[a.id]?.dueAt ?? 0) - (progress.cards[b.id]?.dueAt ?? 0));
+
+    const decks: { id: string; label: string; hint: string; ids: string[]; tone: string; icon: typeof IconBolt }[] = [];
+    if (due.length > 0) {
+      decks.push({
+        id: 'due',
+        label: 'Пора повторить',
+        hint: `${due.length} ${pluralWords(due.length)} ждут повторения`,
+        ids: due.slice(0, 30).map((w) => w.id),
+        tone: 'var(--accent)',
+        icon: IconRepeat,
+      });
+    }
+    if (weak.length > 0) {
+      decks.push({
+        id: 'weak',
+        label: 'Слабые слова',
+        hint: `${weak.length} ${pluralWords(weak.length)} с забываниями`,
+        ids: weak.slice(0, 30).map((w) => w.id),
+        tone: 'var(--learn)',
+        icon: IconTarget,
+      });
+    }
+    if (favorites.length > 0) {
+      decks.push({
+        id: 'favorites',
+        label: 'Избранное',
+        hint: `${favorites.length} ${pluralWords(favorites.length)} в подборке`,
+        ids: favorites.slice(0, 50).map((w) => w.id),
+        tone: 'var(--sun)',
+        icon: IconBook,
+      });
+    }
+    return decks;
+  }, [pool, progress.favorites, progress.cards, now]);
+
+  // Слово дня: детерминированно выбирается из текущего пула по дате.
+  const wordOfDay = useMemo(() => {
+    if (!pool || pool.length === 0) return null;
+    const withExamples = pool.filter((w) => w.exampleEn && w.exampleRu);
+    const source = withExamples.length > 0 ? withExamples : pool;
+    return source[hashString(dayKey(now)) % source.length] ?? null;
+  }, [pool, now]);
+  const wotdTopic = wordOfDay ? TOPIC_BY_ID[wordOfDay.topic] : null;
+  const wotdFav = wordOfDay ? progress.favorites.includes(wordOfDay.id) : false;
 
   const hour = new Date(now).getHours();
   const greet = hour < 5 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
   const left = Math.max(0, overall.dailyGoal - overall.todayReviewed);
   const minutes = preview ? Math.max(1, Math.round(preview * 0.22)) : 1;
   const direction = progress.settings.direction;
+  const activeFormat = FORMATS.find((f) => f.id === format) ?? FORMATS[0];
 
   let emptyReason = '';
   if (preview === 0) {
     if (config.mode === 'new') {
-      emptyReason = 'Все слова выбранных тем уже открыты. Попробуй режим «Умный» или «Повторение».';
+      emptyReason = 'В выбранных темах уже не осталось новых слов. Попробуй режим «Умный» или «Повторение».';
     } else if (config.mode === 'review') {
-      emptyReason = 'В выбранных темах пока нечего повторять — сначала открой новые слова.';
+      emptyReason = 'В выбранных темах пока нечего повторять — сначала изучи новые слова.';
     } else {
-      emptyReason = 'Для выбранных тем и уровня нет слов. Выбери другой уровень или добавь темы.';
+      emptyReason = 'В выбранных темах нет слов к повторению. Выбери другую тему или добавь новые слова.';
     }
   }
 
-  const setLevel = (level: Level | 'all') => onConfigChange({ level });
+  const setLevel = (lv: Level | 'all') => onConfigChange({ level: lv });
   const setTopics = (topics: TopicId[]) => onUpdateSettings({ topics });
 
   const startDisabled = preview === null || preview === 0;
@@ -66,6 +177,7 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
     : preview && preview > 0
       ? `Начать подход · ${preview} ${pluralWords(preview)}`
       : 'Нет слов для подхода';
+  const StartIcon = format === 'cards' ? IconCards : format === 'typing' ? IconBolt : format === 'listening' ? IconSpeaker : IconTarget;
 
   return (
     <section className="hub screen-enter" aria-labelledby="hub-title">
@@ -75,9 +187,24 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
           Слова, которые остаются<span className="hub-title-dot">.</span>
         </h1>
         <p className="hub-lead">
-          Свайпай карточки: вправо — знаю, влево — ещё не знаю. Lexi вернёт слово ровно тогда, когда ты начнёшь его
-          забывать.
+          Короткий подход — и слова переходят из «узнаю» в «знаю». Lexi возвращает каждое ровно тогда, когда оно
+          начинает забываться.
         </p>
+
+        <div className="hub-level" aria-label={`Уровень ${level.number}: ${level.title}, ${overall.xp} XP`}>
+          <span className="hub-level-badge num">{level.number}</span>
+          <div className="hub-level-text">
+            <div className="hub-level-row">
+              <b className="hub-level-title">{level.title}</b>
+              <span className="hub-level-xp num">
+                {overall.xp} XP{level.nextXp !== null ? ` · ещё ${level.toNext} до ${level.number + 1}-го` : ' · максимум'}
+              </span>
+            </div>
+            <div className="hub-level-bar" aria-hidden="true">
+              <span style={{ transform: `scaleX(${level.progress})` }} />
+            </div>
+          </div>
+        </div>
 
         <div className="hub-goal card-panel">
           <ProgressRing
@@ -85,7 +212,7 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
             size={86}
             stroke={8}
             color={overall.goalReached ? 'var(--know)' : 'var(--accent)'}
-            ariaLabel={`Дневная цель: ${overall.todayReviewed} из ${overall.dailyGoal}`}
+            ariaLabel={`Цель на сегодня: ${overall.todayReviewed} из ${overall.dailyGoal}`}
           >
             <span className="goal-num num">
               {overall.todayReviewed}
@@ -96,7 +223,7 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
             <p className="hub-goal-title">{overall.goalReached ? 'Цель на сегодня выполнена' : 'Цель на сегодня'}</p>
             <p className="hub-goal-sub">
               {overall.goalReached
-                ? `Отличный темп! Серия — ${overall.streak} ${pluralDays(overall.streak)}.`
+                ? `Отличная работа! Серия — ${overall.streak} ${pluralDays(overall.streak)}.`
                 : `Осталось ${left} ${pluralWords(left)} — это около ${Math.max(1, Math.round(left * 0.18))} ${pluralMinutes(Math.max(1, Math.round(left * 0.18)))}.`}
             </p>
             <span className={`hub-streak${overall.streak > 0 ? ' is-hot' : ''}`}>
@@ -120,15 +247,95 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
             <span className="hub-stat-label">новых слов</span>
           </div>
         </div>
+
+        {quickDecks.length > 0 && (
+          <div className="hub-quick" role="group" aria-label="Быстрые тренировки">
+            <h2 className="hub-section-title">Быстрый старт</h2>
+            <div className="hub-quick-row">
+              {quickDecks.map((deck) => {
+                const Icon = deck.icon;
+                return (
+                  <button
+                    key={deck.id}
+                    type="button"
+                    className="quick-deck"
+                    style={{ '--tone': deck.tone } as CSSProperties}
+                    onClick={() => onStartIds(deck.ids, { ...config, mode: 'smart' }, pool ?? [])}
+                    data-testid={`quick-${deck.id}`}
+                  >
+                    <span className="quick-deck-icon">
+                      <Icon size={18} />
+                    </span>
+                    <span className="quick-deck-text">
+                      <b>{deck.label}</b>
+                      <span>{deck.hint}</span>
+                    </span>
+                    <IconArrowRight size={17} className="quick-deck-arrow" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
       </div>
 
-      <div className="hub-setup card-panel">
+      <div className="hub-setup card-panel" id="hub-setup">
         <div className="setup-head">
           <h2 className="setup-title">Новый подход</h2>
           <span className="setup-badge">
             <IconClock size={14} />≈ {minutes} мин
           </span>
         </div>
+
+        <div className="setup-field">
+          <span className="setup-label" id="lbl-format">
+            Формат
+          </span>
+          <div className="seg seg--wide seg--compact format-seg" role="group" aria-labelledby="lbl-format">
+            {FORMATS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`seg-btn${format === f.id ? ' is-active' : ''}`}
+                aria-pressed={format === f.id}
+                data-testid={`format-${f.id}`}
+                onClick={() => onUpdateSettings({ sessionFormat: f.id })}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <p className="setup-hint">{activeFormat.hint}</p>
+        </div>
+
+        {format === 'cards' && (
+          <div className="setup-field setup-field--tight">
+            <span className="setup-label" id="lbl-cardmode">
+              Карточки
+            </span>
+            <div className="seg seg--wide" role="group" aria-labelledby="lbl-cardmode">
+              <button
+                type="button"
+                className={`seg-btn${progress.settings.cardMode === 'visible' ? ' is-active' : ''}`}
+                aria-pressed={progress.settings.cardMode === 'visible'}
+                data-testid="cardmode-visible"
+                onClick={() => onUpdateSettings({ cardMode: 'visible' })}
+              >
+                С переводом
+              </button>
+              <button
+                type="button"
+                className={`seg-btn${progress.settings.cardMode === 'quiz' ? ' is-active' : ''}`}
+                aria-pressed={progress.settings.cardMode === 'quiz'}
+                data-testid="cardmode-quiz"
+                onClick={() => onUpdateSettings({ cardMode: 'quiz' })}
+              >
+                Без перевода
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="setup-field">
           <span className="setup-label" id="lbl-direction">
@@ -154,32 +361,6 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
             >
               <span>RU → EN</span>
               <span className="seg-sub">вижу русский</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="setup-field">
-          <span className="setup-label" id="lbl-cardmode">
-            Карточки
-          </span>
-          <div className="seg seg--wide" role="group" aria-labelledby="lbl-cardmode">
-            <button
-              type="button"
-              className={`seg-btn${progress.settings.cardMode === 'visible' ? ' is-active' : ''}`}
-              aria-pressed={progress.settings.cardMode === 'visible'}
-              data-testid="cardmode-visible"
-              onClick={() => onUpdateSettings({ cardMode: 'visible' })}
-            >
-              С переводом
-            </button>
-            <button
-              type="button"
-              className={`seg-btn${progress.settings.cardMode === 'quiz' ? ' is-active' : ''}`}
-              aria-pressed={progress.settings.cardMode === 'quiz'}
-              data-testid="cardmode-quiz"
-              onClick={() => onUpdateSettings({ cardMode: 'quiz' })}
-            >
-              Без перевода
             </button>
           </div>
         </div>
@@ -263,12 +444,67 @@ export function StudyHub({ progress, config, onConfigChange, onUpdateSettings, o
           data-testid="start-session"
           aria-busy={loading}
         >
-          <IconCards size={20} />
+          <StartIcon size={20} />
           <span>{startLabel}</span>
           {!startDisabled && <IconArrowRight size={19} className="hub-start-arrow" />}
         </button>
         {emptyReason && <p className="setup-empty">{emptyReason}</p>}
+        {!emptyReason && counts && counts.due > 0 && config.mode === 'smart' && (
+          <p className="setup-footnote">
+            В подборке {counts.due} {pluralWords(counts.due)} к повторению и {counts.fresh} новых.
+          </p>
+        )}
       </div>
+
+        {wordOfDay && wotdTopic && (
+          <article className="wotd card-panel" style={{ '--hue': wotdTopic.hue } as CSSProperties}>
+            <div className="wotd-head">
+              <span className="wotd-eyebrow">
+                <IconSparkle size={14} /> Слово дня
+              </span>
+              <span className="wotd-topic">
+                <i className="topic-dot" />
+                {wotdTopic.ru} · {wordOfDay.level}
+              </span>
+            </div>
+            <div className="wotd-main">
+              <div className="wotd-words">
+                <p className="wotd-en" lang="en">
+                  {wordOfDay.en}
+                </p>
+                <p className="wotd-ru" lang="ru">
+                  {wordOfDay.ru}
+                </p>
+              </div>
+              <div className="wotd-actions">
+                <button
+                  type="button"
+                  className="icon-btn wotd-btn"
+                  aria-label={`Произнести: ${wordOfDay.en}`}
+                  onClick={() => speak(wordOfDay.en)}
+                >
+                  <IconSpeaker size={18} />
+                </button>
+                <button
+                  type="button"
+                  className={`icon-btn wotd-btn${wotdFav ? ' is-active' : ''}`}
+                  aria-label={wotdFav ? 'Убрать из избранного' : 'В избранное'}
+                  aria-pressed={wotdFav}
+                  onClick={() => onToggleFavorite(wordOfDay.id)}
+                  data-testid="wotd-favorite"
+                >
+                  <IconStar size={18} />
+                </button>
+              </div>
+            </div>
+            {wordOfDay.exampleEn && wordOfDay.exampleRu && (
+              <div className="wotd-example">
+                <p lang="en">{wordOfDay.exampleEn}</p>
+                <p lang="ru">{wordOfDay.exampleRu}</p>
+              </div>
+            )}
+          </article>
+        )}
     </section>
   );
 }

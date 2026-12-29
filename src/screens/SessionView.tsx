@@ -4,6 +4,7 @@ import { TOPIC_BY_ID } from '../data/topics';
 import { getWord } from '../data';
 import type { ActiveSession } from '../hooks/useStudySession';
 import { SwipeCard, type SwipeCardApi } from '../components/SwipeCard';
+import { ExerciseStage, type ExerciseFormat } from '../components/ExerciseStage';
 import { IconArrowLeft, IconArrowRight, IconFlip, IconUndo, IconX } from '../components/Icons';
 
 interface SessionViewProps {
@@ -14,6 +15,7 @@ interface SessionViewProps {
   showHints: boolean;
   autoSpeak: boolean;
   haptics: boolean;
+  sound: boolean;
   onSwipe: (dir: SwipeDir, wordId?: string) => void;
   onUndo: () => void;
   onExit: () => void;
@@ -43,6 +45,7 @@ export function SessionView({
   showHints,
   autoSpeak,
   haptics,
+  sound,
   onSwipe,
   onUndo,
   onExit,
@@ -53,6 +56,13 @@ export function SessionView({
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
   const noticeTimer = useRef<number | null>(null);
   const [flying, setFlying] = useState(false);
+
+  // Формат текущего задания: в режиме «микс» форматы чередуются по кругу.
+  const MIX_CYCLE: readonly ("cards" | ExerciseFormat)[] = ['cards', 'choice', 'typing', 'listening'];
+  const doneForFormat = session.results.length;
+  const activeFormat: "cards" | ExerciseFormat =
+    session.format === 'mixed' ? MIX_CYCLE[doneForFormat % MIX_CYCLE.length] : session.format;
+  const isCards = activeFormat === 'cards';
 
   // Итоговое число свайпов растёт на каждый «Повторю»: карточка возвращается в очередь,
   // поэтому прогресс остаётся честным и никогда не превышает 100%.
@@ -99,6 +109,7 @@ export function SessionView({
   }, []);
 
   useEffect(() => {
+    if (!isCards) return;
     const onKey = (e: KeyboardEvent) => {
       if (flying) {
         if (e.key === 'Escape') onExit();
@@ -128,7 +139,7 @@ export function SessionView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flying, handleUndo, isQuiz, onExit]);
+  }, [flying, handleUndo, isCards, isQuiz, onExit]);
 
   useEffect(
     () => () => {
@@ -143,15 +154,18 @@ export function SessionView({
         Подход: карточка {Math.min(done + 1, total)} из {total}
       </h1>
       <p className="sr-only">
-        Управление: стрелка вправо — знаю, стрелка влево — повторить,
-        {isQuiz ? ' пробел — перевернуть карточку,' : ''} Z — вернуть последнюю карточку, Escape — выйти.
+        {isCards
+          ? `Управление: стрелка вправо — знаю, стрелка влево — повторить,${isQuiz ? ' пробел — перевернуть карточку,' : ''} Z — вернуть последнюю карточку, Escape — выйти.`
+          : 'Управление: выбери ответ или введи его, Z — вернуть последнюю карточку, Escape — выйти.'}
       </p>
       <p className="sr-only" role="status" aria-live="polite">
         {flying
           ? ''
-          : isQuiz
-            ? `Карточка ${Math.min(done + 1, total)} из ${total}: ${session.direction === 'en-ru' ? word.en : word.ru}.`
-            : `Карточка ${Math.min(done + 1, total)} из ${total}: ${word.en} — ${word.ru}.`}
+          : !isCards
+            ? `Задание ${Math.min(done + 1, total)} из ${total}.`
+            : isQuiz
+              ? `Карточка ${Math.min(done + 1, total)} из ${total}: ${session.direction === 'en-ru' ? word.en : word.ru}.`
+              : `Карточка ${Math.min(done + 1, total)} из ${total}: ${word.en} — ${word.ru}.`}
       </p>
       <header className="session-head">
         <button type="button" className="icon-btn session-close" onClick={onExit} aria-label="Выйти из подхода">
@@ -185,6 +199,7 @@ export function SessionView({
       </header>
 
       <div className="stage">
+        {isCards ? (
         <div className="deck">
           {[...nextWords].reverse().map((w, revIdx) => {
             const originalIdx = nextWords.length - 1 - revIdx;
@@ -204,6 +219,21 @@ export function SessionView({
             />
           </div>
         </div>
+        ) : (
+          <ExerciseStage
+            key={`${word.id}-${done}`}
+            word={word}
+            pool={session.pool}
+            direction={session.direction}
+            format={activeFormat}
+            sound={sound}
+            haptics={haptics}
+            index={done}
+            onSwipe={onSwipe}
+            onUndo={onUndo}
+            onExit={onExit}
+          />
+        )}
 
         {lastResult && (
           <span key={done} className={`xp-pop${lastResult.dir === 'learn' ? ' xp-pop--learn' : ''}`} aria-hidden="true">
@@ -218,6 +248,7 @@ export function SessionView({
         )}
       </div>
 
+      {isCards && (
       <div className="actions" role="group" aria-label="Действия с карточкой">
         <button
           type="button"
@@ -258,7 +289,9 @@ export function SessionView({
           <span className="act-label">Знаю</span>
         </button>
       </div>
+      )}
 
+      {isCards && (
       <p className="kbd-hint" aria-hidden="true">
         <kbd>←</kbd> повторить <span>·</span>
         {isQuiz && (
@@ -268,6 +301,7 @@ export function SessionView({
         )}
         <kbd>→</kbd> знаю <span>·</span> <kbd>Z</kbd> вернуть
       </p>
+      )}
     </section>
   );
 }

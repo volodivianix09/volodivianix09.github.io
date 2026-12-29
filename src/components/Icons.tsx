@@ -255,3 +255,9 @@ export const IconLeaf = (p: IconProps) => (
     <path d="M5 19c2.5-4.5 5.5-7.5 10-10" />
   </Svg>
 );
+
+export const IconStar = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m12 3.4 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6L3.3 9.8l6-.9z" />
+  </Svg>
+);

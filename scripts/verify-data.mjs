@@ -93,6 +93,21 @@ for (const topic of TOPICS) {
     if (w.hint !== undefined && (typeof w.hint !== 'string' || w.hint.length > 120 || !cyr.test(w.hint))) {
       err(`${tag}: плохой hint`);
     }
+    // Словоформы необязательны, но если есть — 1–8 уникальных латинских форм в нижнем регистре, не равных слову.
+    if (w.forms !== undefined) {
+      if (!Array.isArray(w.forms) || w.forms.length < 1 || w.forms.length > 8) {
+        err(`${tag}: forms должен быть массивом 1–8`);
+      } else {
+        const enLower = (w.en || '').toLowerCase();
+        const seenForms = new Set();
+        for (const f of w.forms) {
+          if (typeof f !== 'string' || !/^[a-z][a-z'-]*$/.test(f)) err(`${tag}: плохая форма "${f}"`);
+          else if (f === enLower) err(`${tag}: форма совпадает со словом "${f}"`);
+          else if (seenForms.has(f)) err(`${tag}: дубль формы "${f}"`);
+          seenForms.add(f);
+        }
+      }
+    }
     const ruKey = (w.ru || '').toLowerCase();
     ruCount.set(ruKey, (ruCount.get(ruKey) || 0) + 1);
     if (byTopic[topic]) byTopic[topic].push(w);

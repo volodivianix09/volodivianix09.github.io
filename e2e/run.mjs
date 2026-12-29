@@ -124,6 +124,17 @@ async function waitCount(page, expected, timeout = 4000) {
   );
 }
 
+async function waitSecondCard(page, timeout = 6000) {
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="session-count"]');
+      return el && el.textContent.replace(/\s+/g, ' ').trim().startsWith('2 / 2');
+    },
+    null,
+    { timeout },
+  );
+}
+
 async function chooseSize(page, size) {
   const mobile = (await page.viewportSize()).width < 1024;
   if (mobile) {
@@ -174,6 +185,10 @@ async function run() {
     await dialog.waitFor({ state: 'visible' });
     assert.match(await dialog.locator('h1').innerText(), /Учи слова свайпами/);
 
+    // Шаг 1 — знакомство; переходим к выбору тем.
+    await dialog.getByTestId('onboarding-next').click();
+    await dialog.getByTestId('topic-all').waitFor({ state: 'visible' });
+
     // По умолчанию отмечены все 12 тем
     const allChip = dialog.getByTestId('topic-all');
     assert.equal(await allChip.getAttribute('aria-pressed'), 'true');
@@ -197,6 +212,10 @@ async function run() {
     await dialog.getByTestId('topic-food').click();
 
     // Режим карточек: по умолчанию «с переводом сразу», переключается на «без перевода»
+    // Шаг 2 — темы; переходим к ритму и направлению.
+    await dialog.getByTestId('onboarding-next').click();
+    await dialog.getByTestId('onboarding-cardmode-visible').waitFor({ state: 'visible' });
+
     assert.equal(await dialog.getByTestId('onboarding-cardmode-visible').getAttribute('aria-pressed'), 'true');
     assert.equal(await dialog.getByTestId('onboarding-cardmode-quiz').getAttribute('aria-pressed'), 'false');
     await dialog.getByTestId('onboarding-cardmode-quiz').click();
@@ -1051,6 +1070,178 @@ async function run() {
       await page.evaluate(() => JSON.parse(localStorage.getItem('lexi.progress.v1')).settings.firstLessonDone),
       true,
     );
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  // ------------------------------------------------------------------
+  await test('20. Форматы 2.0: тест с вариантами, печать по памяти, аудирование и микс', async () => {
+    // Тест: 4 варианта, клик фиксирует ответ и переводит к следующему заданию.
+    {
+      const { context, page, errors } = await openPage({ settings: { sessionFormat: 'choice' } });
+      await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+      await page.getByTestId('start-session').scrollIntoViewIfNeeded();
+      await page.getByTestId('start-session').click();
+      await page.locator('[data-testid="exercise-stage"][data-format="choice"]').waitFor({ state: 'visible' });
+      assert.equal(await page.getByTestId('choice-option').count(), 4, 'в тесте должно быть 4 варианта');
+      const prompt = (await page.locator('#exercise-title').innerText()).trim();
+      assert.ok(prompt.length > 0);
+      await page.getByTestId('choice-option').first().click();
+      await page.waitForFunction(
+        () => {
+          const el = document.querySelector('.exercise-continue');
+          const good = document.querySelector('.exercise-result--good');
+          return Boolean(el || good);
+        },
+        null,
+        { timeout: 4000 },
+      );
+      // Если ответ оказался неверным — дожидаемся перехода по кнопке «Дальше».
+      if (await page.getByTestId('exercise-continue').count()) await page.getByTestId('exercise-continue').click();
+      await waitSecondCard(page);
+      await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // Печать: неверный ответ показывает правильный и не пропускает без подтверждения.
+    {
+      const { context, page, errors } = await openPage({ settings: { sessionFormat: 'typing' } });
+      await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+      await page.getByTestId('start-session').scrollIntoViewIfNeeded();
+      await page.getByTestId('start-session').click();
+      await page.locator('[data-testid="exercise-stage"][data-format="typing"]').waitFor({ state: 'visible' });
+      assert.ok((await page.locator('#exercise-title').innerText()).trim().length > 0);
+      await page.getByTestId('typing-submit').isDisabled();
+      assert.equal(await page.getByTestId('typing-submit').isDisabled(), true, 'пустой ответ отправить нельзя');
+      await page.getByTestId('typing-input').fill('zzzzzzqqq');
+      await page.getByTestId('typing-submit').click();
+      await page.getByTestId('typing-feedback').waitFor({ state: 'visible' });
+      assert.match(await page.getByTestId('typing-feedback').innerText(), /Правильный ответ/);
+      assert.equal((await count(page)).trim(), '1 / 20', 'после неверного ответа карточка ждёт подтверждения');
+      await page.getByTestId('typing-next').click();
+      await waitSecondCard(page);
+      await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // Аудирование: кнопка повтора и 4 варианта перевода.
+    {
+      const { context, page, errors } = await openPage({ settings: { sessionFormat: 'listening' } });
+      await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+      await page.getByTestId('start-session').scrollIntoViewIfNeeded();
+      await page.getByTestId('start-session').click();
+      await page.locator('[data-testid="exercise-stage"][data-format="listening"]').waitFor({ state: 'visible' });
+      await page.getByTestId('listen-replay').waitFor({ state: 'visible' });
+      assert.equal(await page.getByTestId('choice-option').count(), 4, 'в аудировании 4 варианта перевода');
+      await page.getByTestId('choice-option').nth(1).click();
+      await page.waitForFunction(
+        () => Boolean(document.querySelector('.exercise-continue') || document.querySelector('.exercise-result--good')),
+        null,
+        { timeout: 4000 },
+      );
+      if (await page.getByTestId('exercise-continue').count()) await page.getByTestId('exercise-continue').click();
+      await waitSecondCard(page);
+      await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // Микс: первое задание — карточка, формат переключается сам.
+    {
+      const { context, page, errors } = await openPage({ settings: { sessionFormat: 'mixed' } });
+      await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+      await startSession(page);
+      await page.getByTestId('btn-know').click();
+      await page.locator('[data-testid="exercise-stage"][data-format="choice"]').waitFor({ state: 'visible', timeout: 4000 });
+      await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  });
+
+  // ------------------------------------------------------------------
+  await test('21. Словарь 2.0: поиск по словоформам, избранное и фильтры статуса/уровня', async () => {
+    const { context, page, errors } = await openPage();
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    await page.getByTestId('nav-dictionary').click();
+    await page.getByTestId('dict-list').waitFor({ state: 'visible' });
+
+    // Поиск по форме слова находит базовое слово.
+    await page.getByTestId('dict-search').fill('went');
+    await page.waitForTimeout(300);
+    assert.ok((await page.locator('.dict-en').allInnerTexts()).includes('go'), 'поиск «went» должен находить go');
+    await page.getByTestId('dict-search').fill('children');
+    await page.waitForTimeout(300);
+    assert.ok((await page.locator('.dict-en').allInnerTexts()).includes('child'), 'поиск «children» должен находить child');
+    await page.getByTestId('dict-search').fill('');
+    await page.waitForTimeout(300);
+
+    // Избранное: звёздочка в строке и фильтр «Избранное».
+    const first = page.locator('.dict-item').first();
+    const id = await first.locator('.dict-fav').getAttribute('data-testid');
+    await first.locator('.dict-fav').click();
+    assert.equal(await first.locator('.dict-fav').getAttribute('aria-pressed'), 'true');
+    await page.getByTestId('dict-status-favorite').click();
+    await page.waitForTimeout(250);
+    assert.equal(await page.locator('.dict-item').count(), 1, 'во вкладке избранного одно слово');
+    assert.match(await page.locator('.dict-meta').innerText(), /Найдено: 1 слово/);
+    const favs = await page.evaluate(() => JSON.parse(localStorage.getItem('lexi.progress.v1')).favorites);
+    assert.equal(favs.length, 1);
+    assert.ok(await page.locator(`[data-testid="${id}"]`).count());
+
+    // Уровень C1 + сброс фильтров.
+    await page.getByTestId('dict-status-all').click();
+    await page.getByTestId('dict-level-C1').click();
+    await page.waitForTimeout(300);
+    const levels = await page.locator('.dict-item .dict-level').allInnerTexts();
+    assert.ok(levels.length > 0 && levels.every((l) => l.trim() === 'C1'), 'фильтр уровня оставляет только C1');
+    await page.locator('.dict-meta-link', { hasText: 'Сбросить' }).click();
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.dict-item').count(), 60);
+    assert.equal(await page.getByTestId('dict-level-all').getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  // ------------------------------------------------------------------
+  await test('22. Хаб 2.0 и прогресс: слабые слова, уровень, достижения и карточка для шеринга', async () => {
+    const { context, page, errors } = await openPage();
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    await chooseSize(page, 10);
+    await startSession(page);
+    await page.getByTestId('btn-learn').click();
+    await page.waitForTimeout(700);
+    await page.getByRole('button', { name: 'Выйти из подхода' }).click();
+
+    // Слабое слово появилось в быстрых колодах и запускается отдельным подходом.
+    const weak = page.getByTestId('quick-weak');
+    await weak.scrollIntoViewIfNeeded();
+    await weak.waitFor({ state: 'visible' });
+    assert.match(await weak.innerText(), /Слабые слова/);
+    await weak.click();
+    await page.locator('[data-testid="swipe-card"]').waitFor({ state: 'visible', timeout: 4000 });
+    assert.equal((await count(page)).trim(), '1 / 1', 'быстрая колода запускает подход только из слабых слов');
+    await page.getByTestId('btn-know').click();
+    await page.getByTestId('summary-list').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('.summary-home').click();
+
+    // Прогресс: уровень, 14 достижений, скачивание PNG-карточки.
+    await page.getByTestId('nav-progress').click();
+    await page.locator('.progress-screen').waitFor({ state: 'visible' });
+    await page.locator('.level-card').waitFor({ state: 'visible' });
+    assert.match(await page.locator('.level-card').innerText(), /XP/);
+    assert.equal(await page.locator('.ach-card').count(), 14, 'в каталоге 14 достижений');
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 15000 }),
+      page.getByTestId('share-progress').click(),
+    ]);
+    assert.match(download.suggestedFilename(), /^lexi-progress-\d{4}-\d{2}-\d{2}\.png$/);
+    const pngPath = join(tmpDir, 'share.png');
+    await download.saveAs(pngPath);
+    assert.ok(readFileSync(pngPath).length > 20000, 'PNG-карточка прогресса не пустая');
+    await page.locator('.share-status').waitFor({ state: 'visible' });
     assert.deepEqual(errors, []);
     await context.close();
   });

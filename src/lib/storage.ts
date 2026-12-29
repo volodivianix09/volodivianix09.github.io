@@ -2,7 +2,7 @@
  * Хранилище прогресса: localStorage, валидация «грязных» данных,
  * экспорт и импорт резервной копии JSON.
  */
-import type { CardState, DayStat, ProgressData, Settings, TopicId } from '../types';
+import type { CardState, DayStat, ProgressData, SessionFormat, Settings, TopicId } from '../types';
 
 export const STORAGE_KEY = 'lexi.progress.v1';
 
@@ -52,8 +52,12 @@ export function defaultSettings(): Settings {
     topics: [],
     cardMode: 'visible',
     firstLessonDone: false,
+    sessionFormat: 'cards',
+    sound: true,
   };
 }
+
+const VALID_FORMATS = new Set<SessionFormat>(['cards', 'choice', 'typing', 'listening', 'mixed']);
 
 const VALID_TOPIC_IDS = new Set<TopicId>([
   'basics',
@@ -89,7 +93,18 @@ export function createDefaultProgress(): ProgressData {
     days: {},
     bestStreak: 0,
     settings: defaultSettings(),
+    favorites: [],
+    achievements: [],
   };
+}
+
+function sanitizeIdList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && /^[a-z0-9-]{1,64}$/i.test(item) && !out.includes(item)) out.push(item);
+  }
+  return out;
 }
 
 function sanitizeDailyGoal(value: unknown): number {
@@ -115,6 +130,11 @@ function sanitizeSettings(raw: unknown): Settings {
     topics: sanitizeTopics(source.topics),
     cardMode: source.cardMode === 'quiz' ? 'quiz' : 'visible',
     firstLessonDone: typeof source.firstLessonDone === 'boolean' ? source.firstLessonDone : false,
+    sessionFormat:
+      typeof source.sessionFormat === 'string' && VALID_FORMATS.has(source.sessionFormat as SessionFormat)
+        ? (source.sessionFormat as SessionFormat)
+        : 'cards',
+    sound: typeof source.sound === 'boolean' ? source.sound : defaults.sound,
   };
 }
 
@@ -190,6 +210,9 @@ export function sanitizeProgress(raw: unknown): ProgressData {
       if (day) setOwn(result.days, key, day);
     }
   }
+
+  result.favorites = sanitizeIdList(raw.favorites);
+  result.achievements = sanitizeIdList(raw.achievements);
 
   result.version = 1;
   return result;

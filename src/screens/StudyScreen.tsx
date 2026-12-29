@@ -11,6 +11,8 @@ interface StudyScreenProps {
   onConfigChange: (patch: Partial<SessionConfig>) => void;
   onUpdateSettings: (patch: Partial<Settings>) => void;
   onStart: (config: SessionConfig, direction: Direction, pool: Word[]) => boolean;
+  onStartIds: (ids: string[], config: SessionConfig, direction: Direction, pool: Word[]) => boolean;
+  onToggleFavorite: (wordId: string) => void;
   onAgain: () => boolean;
   onRetryHard: () => boolean;
   onDismissSummary: () => void;
@@ -28,6 +30,8 @@ export function StudyScreen({
   onConfigChange,
   onUpdateSettings,
   onStart,
+  onStartIds,
+  onToggleFavorite,
   onAgain,
   onRetryHard,
   onDismissSummary,
@@ -47,6 +51,7 @@ export function StudyScreen({
         showHints={!progress.settings.firstLessonDone}
         autoSpeak={progress.settings.autoSpeak}
         haptics={progress.settings.haptics}
+        sound={progress.settings.sound}
         onSwipe={onSwipe}
         onUndo={onUndo}
         onExit={onExit}
@@ -76,7 +81,11 @@ export function StudyScreen({
       config={config}
       onConfigChange={onConfigChange}
       onUpdateSettings={onUpdateSettings}
-      onStart={(pool) => onStart(config, progress.settings.direction, pool)}
+      onStart={(pool) =>
+        onStart({ ...config, format: progress.settings.sessionFormat }, progress.settings.direction, pool)
+      }
+      onStartIds={(ids, cfg, pool) => onStartIds(ids, cfg, progress.settings.direction, pool)}
+      onToggleFavorite={onToggleFavorite}
     />
   );
 }
