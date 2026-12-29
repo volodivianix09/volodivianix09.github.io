@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .shots/
+tools/
 *.tsbuildinfo
 .tmp-data/
 .tmp-*

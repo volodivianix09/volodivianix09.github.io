@@ -6,6 +6,7 @@
   "description": "Lexi — свайп-тренажёр английских слов в формате карточек",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
+    "start": "node server.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc -b --pretty false",
